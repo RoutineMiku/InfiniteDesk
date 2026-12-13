@@ -1,0 +1,103 @@
+/* ============================================================
+   custom/tile.css — 导入磁贴
+   ============================================================ */
+.t-custom{ overflow:hidden; }
+
+.ct{ position:relative; display:flex; flex-direction:column; height:100%; gap:6px; }
+
+.ct-head{ display:flex; align-items:center; gap:8px; flex:none; }
+
+.ct-badge{
+  width:30px; height:30px; flex:none; border-radius:9px; display:grid; place-items:center;
+  color:#fff; background:var(--ct); box-shadow:0 6px 14px -7px var(--ct);
+}
+
+.ct-badge .ic{ width:16px; height:16px; }
+
+.ct-img{ width:100%; height:100%; object-fit:cover; border-radius:9px; }
+
+.ct-title{ min-width:0; }
+
+.ct-title b{ display:block; font-size:12.5px; font-weight:650; letter-spacing:-.1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.ct-title small{ display:block; font-size:10px; color:var(--ink-3); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.ct-items{ flex:1; display:grid; grid-template-columns:1fr 1fr; gap:5px; align-content:start; overflow:hidden; }
+
+.ct-item{
+  display:flex; align-items:center; gap:6px; padding:6px 8px; border-radius:8px;
+  background:rgba(255,255,255,.5); border:1px solid rgba(23,21,40,.05);
+  font-size:10.5px; color:var(--ink-2); text-align:left; transition:background .15s, transform .15s;
+}
+
+.ct-item:hover{ background:color-mix(in srgb, var(--ct) 14%, #fff); transform:translateY(-1px); }
+
+.ct-item .ic{ width:13px; height:13px; flex:none; color:var(--ct); }
+
+.ct-item span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.ct-empty{ grid-column:1/-1; font-size:10.5px; color:var(--ink-3); padding:10px 2px; }
+
+.ct-foot{ display:flex; align-items:center; justify-content:space-between; flex:none; font-size:9.5px; color:var(--ink-3); }
+
+.ct-src{ padding:1px 6px; border-radius:5px; background:color-mix(in srgb, var(--ct) 14%, transparent); color:var(--ct); }
+
+.ct-compact{ align-items:center; justify-content:center; text-align:center; gap:4px; }
+
+.ct-compact .ct-badge{ width:36px; height:36px; border-radius:11px; }
+
+.ct-compact .ct-name{ font-size:11.5px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.ct-compact small{ font-size:9.5px; color:var(--ink-3); }
+
+.ct-missing{
+  height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:4px; text-align:center; color:var(--ink-3);
+}
+
+.ct-missing .ic{ width:22px; height:22px; opacity:.55; }
+
+.ct-missing b{ font-size:11px; color:var(--ink-2); }
+
+.ct-missing small{ font-size:9.5px; }
+
+[data-preset="neon"] .ct-item{ background:rgba(255,255,255,.07); border-color:rgba(255,255,255,.08); }
+
+[data-preset="neon"] .ct-item:hover{ background:rgba(255,255,255,.13); }
+
+[data-preset="neon"] .ct-src{ background:rgba(255,255,255,.1); color:#E9E4FF; }
+
+/* 磁贴包预览（导入弹窗里用） */
+.tip-prev{ display:flex; gap:14px; align-items:flex-start; }
+
+.tip-card{
+  width:150px; flex:none; border-radius:14px; padding:12px; color:#fff;
+  background:linear-gradient(150deg,var(--c),color-mix(in srgb,var(--c) 55%,#111));
+  box-shadow:0 18px 36px -18px rgba(20,14,45,.55);
+}
+
+.tip-card .tc-ic{ width:34px; height:34px; border-radius:10px; display:grid; place-items:center; background:rgba(255,255,255,.22); margin-bottom:10px; }
+
+.tip-card .tc-ic .ic{ width:18px; height:18px; }
+
+.tip-card .tc-ic img{ width:100%; height:100%; object-fit:cover; border-radius:10px; }
+
+.tip-card b{ display:block; font-size:12.5px; }
+
+.tip-card small{ display:block; font-size:10px; opacity:.8; margin-top:2px; }
+
+.tip-card .tc-items{ display:flex; flex-wrap:wrap; gap:4px; margin-top:9px; }
+
+.tip-card .tc-items i{ font-size:9px; font-style:normal; padding:2px 6px; border-radius:5px; background:rgba(255,255,255,.2); }
+
+.tip-meta{ flex:1; min-width:0; display:flex; flex-direction:column; gap:5px; font-size:11px; color:var(--ink-2); }
+
+.tip-meta .tip-row{ display:flex; gap:8px; }
+
+.tip-meta .tip-row span{ width:56px; flex:none; color:var(--ink-3); font-size:10.5px; }
+
+.tip-meta .tip-row b{ font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.tip-items{ display:flex; flex-wrap:wrap; gap:5px; margin-top:2px; }
+
+.tip-items span{ font-size:10px; padding:2px 7px; border-radius:6px; background:rgba(23,21,40,.05); color:var(--ink-2); }

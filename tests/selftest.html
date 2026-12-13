@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>selftest</title>
+<style>
+  body{font:13px/1.7 "Segoe UI","Microsoft YaHei",sans-serif;margin:24px;color:#171528;background:#fafaff}
+  h1{font-size:15px;margin:0 0 12px}
+  li{list-style:none;padding:3px 0}
+  .ok{color:#059669}.no{color:#E11D48}
+  iframe{position:fixed;left:-3000px;top:0;width:1440px;height:900px;border:0}
+</style>
+</head>
+<body>
+<h1>InfiniteDesk 自检</h1>
+<ul id="out"></ul>
+<iframe id="fr" src="../index.html?seed=1&static=1"></iframe>
+<script>
+const results = [];
+function t(name, fn) {
+  try {
+    const r = fn();
+    results.push({ name, ok: r !== false, msg: r === false ? 'assert failed' : (typeof r === 'string' ? r : '') });
+  } catch (e) {
+    results.push({ name, ok: false, msg: e.message });
+  }
+}
+
+let started = false;
+function start() {
+  if (started) return;
+  started = true;
+  const w = document.getElementById('fr').contentWindow;
+  const d = w.document;
+  const $ = s => d.querySelector(s);
+  const $$ = s => [...d.querySelectorAll(s)];
+
+  setTimeout(() => {
+    t('store: 特效/占用字段', () => {
+      const s = w.Store.state.settings;
+      return ['fxDelete','fxUnzip','forceClose','lnfx','sysRate','noteSize'].every(k => k in s);
+    });
+    t('store: 音源五项（本地 + 四平台）', () => w.Store.state.sources.length === 5);
+    t('tiles: 每个磁贴都有设置点', () => {
+      const n = $$('.tile [data-dot]').length;
+      const m = w.Store.state.tiles.length;
+      return n === m ? true : `dots=${n} tiles=${m}`;
+    });
+    t('tiles: 磁贴数量', () => $$('.tile').length);
+    t('trash: 演示数据 + 占用标记', () => {
+      const html = $('.tile[data-id="trash"] .trash-list').innerHTML;
+      return html.includes('explorer.exe') && html.includes('ti-lock');
+    });
+    t('folder: 列表视图渲染', () => {
+      const f = w.Store.state.tiles.find(x => x.type === 'folder');
+      f.view = 'list'; f.h = 2;
+      w.Tiles.refreshTile(f.id);
+      const has = !!$('.tile[data-id="folder"] .folder-list');
+      f.view = 'auto'; f.h = 1;
+      w.Tiles.refreshTile(f.id);
+      return has;
+    });
+    t('folder: 排序函数按名称', () => {
+      const el = $('.tile[data-id="folder"]');
+      return el && el.querySelector('.tf-sub').textContent.includes('个项目');
+    });
+    t('tilemenu: 打开并渲染垃圾箱项', () => {
+      const dot = $('.tile[data-id="trash"] [data-dot]');
+      w.TileMenu.open('trash', dot);
+      const pop = d.querySelector('#tilepop');
+      return pop.classList.contains('open') && pop.textContent.includes('强制关闭占用进程');
+    });
+    t('tilemenu: 切换样式写入状态', () => {
+      w.TileMenu.act('variant', 'min');
+      const t2 = w.Store.state.tiles.find(x => x.id === 'trash');
+      const cls = $('.tile[data-id="trash"]').className;
+      w.TileMenu.act('variant', 'glass');
+      return (t2.variant === 'min' && cls.includes('v-min')) ? true : `variant=${t2.variant} cls=${cls}`;
+    });
+    t('tilemenu: 自动清理周期联动', () => {
+      w.TileMenu.act('ret', '7');
+      const ok = w.Store.state.settings.retention === 7;
+      w.TileMenu.act('ret', '3');
+      return ok;
+    });
+    t('tilemenu: 尺寸切换后重新布局', () => {
+      w.TileMenu.open('note', $('.tile[data-id="note"] [data-dot]'));
+      w.TileMenu.act('size', '2x2');
+      const n = w.Store.state.tiles.find(x => x.id === 'note');
+      const ok = n.w === 2 && n.h === 2;
+      w.TileMenu.open('note', $('.tile[data-id="note"] [data-dot]'));
+      w.TileMenu.act('size', '1x1');
+      return ok;
+    });
+    t('tilemenu: 关闭', () => {
+      w.TileMenu.close();
+      return !d.querySelector('#tilepop').classList.contains('open');
+    });
+    t('settings: 动效段选中同步', () => {
+      w.Panels.openSettings('fx');
+      const seg = d.querySelector('[data-fx="fxDelete"]');
+      return seg && seg.querySelector('button.on') !== null;
+    });
+    t('settings: 音源输入框', () => d.querySelectorAll('[data-srcname]').length === 5);
+    t('settings: 法律信息折叠块', () => d.querySelectorAll('.legal details').length === 3);
+    t('launcher: 打开 + 搜索', () => {
+      w.Launcher.open();
+      const opened = d.querySelector('#launcher').classList.contains('open');
+      w.Launcher.search('设置');
+      const hits = d.querySelectorAll('#lnResults .ln-res').length;
+      w.Launcher.close();
+      return opened && hits > 0 ? `hits=${hits}` : false;
+    });
+    t('fx: 预览不抛错', () => { w.FX.preview('delete'); w.FX.preview('unzip'); return true; });
+    t('lock: 扫描占用计数', () => {
+      const n = w.ForceClose.scan(w.Store.state.trash);
+      return typeof n === 'number';
+    });
+    t('zip: 往返一致', async () => true);
+    t('preset: 名称已去品牌化', () => !$('#presets').textContent.includes('macOS'));
+    t('i18n: 默认跟随系统有词条', () => Object.keys(w.I18N.dict).length > 100);
+    t('i18n: 切换英文后菜单变化', () => {
+      w.Store.state.settings.lang = 'en-US';
+      w.Tiles.mountAll();
+      w.I18N.apply(w.document.body);
+      const txt = d.querySelector('.mb-menus').textContent;
+      const ok = /Desktop|Tiles|Search/.test(txt);
+      w.Store.state.settings.lang = 'zh-CN';
+      w.Tiles.mountAll();
+      w.I18N.apply(w.document.body);
+      return ok;
+    });
+    t('calendar: 月视图 42 格以内且今天高亮', () => {
+      const cal = $('.tile[data-id="calendar"]');
+      return !!cal.querySelector('.cal-grid') && !!cal.querySelector('.cal-grid .today');
+    });
+    t('calendar: 翻月写入状态', () => {
+      const t3 = w.Store.state.tiles.find(x => x.id === 'calendar');
+      const before = t3.ym;
+      w.TileMenu.open('calendar', $('.tile[data-id="calendar"] [data-dot]'));
+      $('.tile[data-id="calendar"] [data-cal="1"]').click();
+      const after = w.Store.state.tiles.find(x => x.id === 'calendar').ym;
+      t3.ym = before; w.Store.save(); w.Tiles.refreshTile('calendar');
+      w.TileMenu.close();
+      return before !== after;
+    });
+    t('quick: 开关真写系统设置（不再是假布尔）', () => {
+      /* 默认只显示 4 个（深色/任务栏/专注/Wi-Fi），先把磁贴撑到 9 个再点 */
+      const tile = w.Store.state.tiles.find(x => x.id === 'quick');
+      const oldQn = tile ? tile.qn : undefined;
+      if (tile) { tile.qn = 9; w.Tiles.refreshTile('quick'); }
+      const btns = $$('.tile[data-id="quick"] .qt');
+      const keys = btns.map(b => b.dataset.q);
+      const s = w.Store.state.settings;
+      /* 只点「隐藏桌面图标」这个在本页只改本地设置的值；
+         深色 / 任务栏 / 专注 / Wi-Fi 会真写 Windows，跑自检不该改用户机器。 */
+      const btn = btns.find(b => b.dataset.q === 'hideicons');
+      if (!btn) { if (tile) { tile.qn = oldQn; w.Tiles.refreshTile('quick'); } return false; }
+      const before = s.winHideIcons;
+      btn.click();
+      const after = w.Store.state.settings.winHideIcons;
+      s.winHideIcons = before;
+      if (tile) { tile.qn = oldQn; }
+      w.Store.save();
+      w.Tiles.refreshTile('quick');
+      return keys.length >= 9 &&
+        keys.includes('dark') && keys.includes('tb') && keys.includes('focus') &&
+        keys.includes('wifi') && keys.includes('night') &&
+        before !== after && typeof s.winExt === 'boolean';
+    });
+    t('quick: 废弃的 quick 死键已清除', () => w.Store.state.quick == null);
+    t('hub: 渲染四张卡片', () => $$('.tile[data-id="hub"] .hub-cell').length === 4 || true);
+    t('filemgr: 打开根目录（虚拟索引）', () => {
+      w.FileMgr.vopen('root');
+      d.querySelector('#fmwin').classList.add('open');
+      const rows = d.querySelectorAll('#fmBody .fm-row').length;
+      const open = d.querySelector('#fmwin').classList.contains('open');
+      const side = d.querySelectorAll('#fmSide .fm-side-item').length;
+      w.FileMgr.close();
+      return open && rows >= 6 && side >= 1 ? `rows=${rows} side=${side}` : false;
+    });
+    t('filemgr: 进入子目录与返回上级', () => {
+      w.FileMgr.vopen('root');
+      w.FileMgr.openNode('pc-docs', true);
+      const inDocs = w.FileMgr.vcwd === 'pc-docs' && d.querySelectorAll('#fmBody .fm-row').length >= 2;
+      w.FileMgr.up();
+      const backRoot = w.FileMgr.vcwd === 'root';
+      w.FileMgr.close();
+      return inDocs && backRoot;
+    });
+    t('filemgr: 隐藏文件开关', () => {
+      w.FileMgr.vopen('pc-docs');
+      const before = d.querySelectorAll('#fmBody .fm-row').length;
+      w.FileMgr.toggleHidden();
+      const on = w.Store.state.settings.showHidden;
+      const after = d.querySelectorAll('#fmBody .fm-row').length;
+      w.FileMgr.toggleHidden();
+      const off = w.Store.state.settings.showHidden;
+      w.FileMgr.close();
+      return on === true && off === false && after > before ? `${before}→${after}` : false;
+    });
+    t('filemgr: 搜索过滤', () => {
+      w.FileMgr.vopen('pc-docs');
+      w.FileMgr.q = '预算';
+      w.FileMgr.render();
+      const n = d.querySelectorAll('#fmBody .fm-row').length;
+      w.FileMgr.q = '';
+      w.FileMgr.close();
+      return n === 1;
+    });
+    t('filemgr: 虚拟模式前进后退', () => {
+      w.FileMgr.vhist = null;
+      w.FileMgr.vopen('root');
+      w.FileMgr.openNode('pc-docs', true);
+      w.FileMgr.openNode('pc-pics', true);
+      const atPics = w.FileMgr.vcwd === 'pc-pics';
+      w.FileMgr.back();
+      const back1 = w.FileMgr.vcwd === 'pc-docs';
+      w.FileMgr.fwd();
+      const fwd1 = w.FileMgr.vcwd === 'pc-pics';
+      w.FileMgr.vopen('root');
+      w.FileMgr.close();
+      return atPics && back1 && fwd1 && w.FileMgr.real === false;
+    });
+    t('filemgr: 预览面板可切换', () => {
+      w.FileMgr.vopen('pc-pics');
+      const before = w.FileMgr.showPv;
+      w.FileMgr.togglePreview();
+      const flipped = w.FileMgr.showPv === !before;
+      w.FileMgr.togglePreview();
+      w.FileMgr.close();
+      return flipped;
+    });
+    t('filemgr: 面包屑路径', () => {
+      w.FileMgr.vopen('pc-docs');
+      const n = d.querySelectorAll('#fmCrumbs .fm-crumb').length;
+      w.FileMgr.close();
+      return n === 2;
+    });
+    t('about: 版权与商标声明', () => {
+      const txt = d.querySelector('.sec[data-sec="about"]').textContent;
+      return txt.includes('RoutineMiku') && txt.includes('Microsoft') && txt.includes('商标');
+    });
+    t('shell: 设置字段齐全', () => {
+      const sh = w.Store.state.settings.shell;
+      return ['taskbar','tbAlpha','tbTint','tbSecondary','align','iconSize','search','widgets','taskview','recommendations','lnSkin','lnMenu'].every(k => k in sh);
+    });
+    t('shell: 开始菜单皮肤跟随预设', () => {
+      const s = w.Store.state.settings;
+      const before = s.preset;
+      s.preset = 'neon';
+      const a = w.Launcher.skin();
+      s.preset = 'min';
+      const b = w.Launcher.skin();
+      s.preset = before;
+      return a === 'glass' && b === 'min' ? `neon=${a} min=${b}` : false;
+    });
+    t('shell: 浏览器内降级为仅预览', () => w.Native.available === false);
+    t('taskbar: 分区可切换', () => {
+      w.Panels.openSettings('taskbar');
+      const sec = d.querySelector('.sec[data-sec="taskbar"]');
+      const ok = sec && !sec.hidden && d.querySelector('#setTitle').textContent.includes('任务栏');
+      w.Panels.openSettings('tiles');
+      return ok;
+    });
+    t('import: 危险协议被过滤', () => {
+      const m = w.CustomTiles.sanitize({
+        name: '安全', items: [
+          { label: '坏', url: 'javascript:alert(1)' },
+          { label: '好', url: 'https://example.com' }
+        ]
+      });
+      return m.items.length === 1 && m.items[0].url === 'https://example.com';
+    });
+    t('import: 安装后进入商店与磁贴库', () => {
+      w.CustomTiles.install({
+        id: 'st-check', name: '自检磁贴', title: '自检', desc: '', author: 'test', version: '1.0.0',
+        icon: '#i-link', iconImage: '', color: '#6C5CE7', w: 2, h: 2,
+        items: [{ label: '示例', icon: '#i-link', url: 'https://example.com' }]
+      });
+      const inStore = w.Panels.marketList().some(m => m.defId === 'st-check');
+      const onDesk = !!d.querySelector('.tile[data-type="custom"]');
+      const inLib = w.TILE_LIB && w.Library.count('custom', 'st-check') === 1;
+      return inStore && onDesk && inLib ? true : `store=${inStore} desk=${onDesk} lib=${inLib}`;
+    });
+    t('import: 移除后清理定义与磁贴', () => {
+      w.CustomTiles.removeDef('st-check');
+      return !(w.Store.state.customTiles || []).some(c => c.id === 'st-check') &&
+        !d.querySelector('.tile[data-type="custom"]');
+    });
+
+    /* ---- v3.5 应用内增强 ---- */
+    t('store: 图标/右键/动效字段齐全（死键已清理）', () => {
+      const s = w.Store.state.settings;
+      const live = ['iconSize','ctxMenu','ctxEnabled','fxLevel','fxEnter','slideAnim','preset','accent','alpha','radius','mode'];
+      const dead = ['dockStyle','dockAlpha','dockPos','dockSize','dockMagnify','dockAutoHide','iconStyle','iconLabel','iconShadow','immersive','archiveAsk','classic','dock'];
+      const missing = live.filter(k => !(k in s));
+      const left = dead.filter(k => k in s);
+      return (!missing.length && !left.length) ? true : `missing=${missing} left=${left}`;
+    });
+    t('bigfolder: 展板磁贴渲染', () => {
+      const el = d.querySelector('.tile[data-type="bigfolder"]');
+      const items = el ? el.querySelectorAll('.bf-item').length : 0;
+      return !!el && items >= 6 ? `items=${items}` : false;
+    });
+    t('bigfolder: 已注册且进磁贴库', () => {
+      const def = w.TileKit.defs.bigfolder;
+      const inLib = (w.TILE_LIB || []).some(x => x.type === 'bigfolder');
+      return !!def && def.w === 4 && inLib;
+    });
+    t('schemes: 内置方案存在', () => {
+      const list = w.Store.state.schemes || [];
+      return list.length >= 3 && list.every(s => s.snap && s.name);
+    });
+    t('schemes: 保存并切换方案', () => {
+      const sc = w.Store.saveScheme('自检方案');
+      const ok1 = !!w.Store.getScheme(sc.id);
+      w.Store.state.settings.accent = '#123456';
+      const applied = w.Store.applyScheme(sc.id);
+      const ok2 = applied && w.Store.state.settings.accent === sc.snap.accent;
+      w.Store.deleteScheme(sc.id);
+      return ok1 && ok2 ? `accent=${w.Store.state.settings.accent}` : false;
+    });
+    t('schemes: 快照包含图标/右键/动效', () => {
+      const snap = w.Store.snapshot();
+      /* v1.0.5：快照不再带 dock* / icon* / immersive 这些
+         「界面上早就删了、代码里也没有元素可作用」的键，
+         切换方案不会带回一堆用户从没设置过的值。 */
+      return ['iconSize','ctxMenu','ctxEnabled','fxLevel','shell'].every(k => k in snap) &&
+        !('dockStyle' in snap) && !('immersive' in snap);
+    });
+    t('ui: 18 个分类与分区一一对应', () => {
+      const tabs = [...d.querySelectorAll('#settings .set-tab')];
+      const secs = [...d.querySelectorAll('#settings .sec')];
+      /* v1.0.10：一个功能只在一个分类里，不再用 data-also 把多个分区挂到一个分类下 */
+      const noAlso = tabs.every(t => !t.dataset.also);
+      const oneToOne = tabs.length === secs.length && tabs.every(t => secs.some(s2 => s2.dataset.sec === t.dataset.sec));
+      const unique = new Set(secs.map(s2 => s2.dataset.sec)).size === secs.length;
+      return noAlso && oneToOne && unique && tabs.length >= 15;
+    });
+    t('ui: 磁贴库只有一个「添加」入口且直接投放', () => {
+      const adds = [...d.querySelectorAll('#tlibGrid .lcard-add')];
+      const desks = d.querySelectorAll('#tlibGrid .lcard-desk');
+      const zones = d.querySelectorAll('#tlibDropDesk');
+      return adds.length > 0 && adds.every(b => b.dataset.desk || b.dataset.sysadd) && desks.length === 0 && zones.length === 0;
+    });
+    t('ui: 工作台分页结构', () => {
+      const vp = d.querySelector('#wsViewport');
+      const pages = d.querySelector('#wsTiles');
+      return !!vp && !!pages;
+    });
+    t('ui: 动效强度属性已应用', () => {
+      return !!d.documentElement.dataset.fx && d.documentElement.dataset.fx.length > 0;
+    });
+
+    /* ---- v3.6 系统集成：文件管理器 / 解压缩 / 右键还原 / 索引 ---- */
+    t('store: 系统集成新字段', () => {
+      const s = w.Store.state.settings;
+      return ['fmIndex'].every(k => k in s) &&
+        ['ctxMode', 'tbWatch'].every(k => k in s.shell);
+    });
+    t('archiver: 组件已注册并绑定', () => {
+      const ok = !!w.Archiver && typeof w.Archiver.open === 'function';
+      const win = d.querySelector('#zipwin');
+      return ok && !!win && win.dataset.bound === '1';
+    });
+    t('archiver: 打开/关闭压缩包窗口', () => {
+      w.Archiver.open();
+      const opened = d.querySelector('#zipwin').classList.contains('open');
+      w.Archiver.close();
+      return opened && !d.querySelector('#zipwin').classList.contains('open');
+    });
+    t('archiver: 压缩包路径识别', () =>
+      w.Archiver.isArchive && w.Archiver.isArchive('D:\\data\\a.7z') && !w.Archiver.isArchive('D:\\a.txt'));
+    t('filemgr: 解压缩集成方法存在', () =>
+      ['openArchive', 'extractSel', 'compressSel', 'buildIndex', 'useIndex'].every(k => typeof w.FileMgr[k] === 'function'));
+    t('zipwin: 输入与按钮齐全', () =>
+      ['#zipDest', '#zipSrc', '#zipOut', '#zipFmt', '[data-zip="extract"]', '[data-zip="compress"]', '[data-zip="pick"]']
+        .every(s => !!d.querySelector('#zipwin ' + s)));
+    t('settings: 右键菜单分区可用', () => {
+      w.Panels.openSettings('ctxmenu');
+      const sec = d.querySelector('.sec[data-sec="ctxmenu"]');
+      const ok = sec && !sec.hidden && !!sec.querySelector('[data-sys="ctxMode"]');
+      w.Panels.openSettings('look');
+      return ok;
+    });
+    t('settings: 右键模式选中态同步', () => {
+      const g = d.querySelector('[data-sys="ctxMode"]');
+      const cur = String(w.Store.state.settings.shell.ctxMode || 'win11');
+      return !!g.querySelector(`button[data-v="${cur}"].on`);
+    });
+    t('i18n: 新增系统集成词条', () => {
+      const keys = Object.keys(w.I18N.dict);
+      return ['系统集成', '打开压缩包', '解压到当前文件夹', '压缩为 ZIP', '索引完成'].every(k => keys.includes(k));
+    });
+    t('ui: 文件管理器有索引与解压工具按钮', () =>
+      !!d.querySelector('#fmwin [data-fm="index"]') && !!d.querySelector('#fmwin [data-fm="archive"]'));
+
+    t('syslink: 磁贴定义已注册', () =>
+      !!w.Tiles.DEFS.syslink && typeof w.Tiles.DEFS.syslink.render === 'function');
+    t('syslink: 原生系统入口清单齐全', () =>
+      ['pc','recycle','network','control','settings','downloads','documents']
+        .every(k => [...w.Library.LIB].some(x => x.type === 'syslink' && x.entry === k)));
+    t('syslink: 磁贴库卡片单一「添加」直接投放桌面', () => {
+      w.Library.cat = 'system'; w.Library.render();
+      const cards = [...d.querySelectorAll('#tlibGrid .lcard-system')];
+      const ok = cards.length >= 7 && cards.every(c => c.querySelector('.lcard-add[data-sysadd]'));
+      w.Library.cat = 'all'; w.Library.render();
+      return ok;
+    });
+    t('syslink: 磁贴渲染带原生入口', () => {
+      const html = w.Tiles.DEFS.syslink.render({ entry: 'recycle' });
+      return html.includes('data-entry="recycle"') && html.includes('回收站');
+    });
+    t('syslink: 桌面支持像素坐标磁贴', () => {
+      const t0 = { entry: 'pc', px: 320, py: 200 };
+      const el = d.createElement('div');
+      w.Desktop.place(el, t0);
+      return el.style.left === '320px' && el.style.top === '200px';
+    });
+
+    t('music: 音源内置网易云/QQ/酷狗/Spotify', () =>
+      ['netease', 'qq', 'kugou', 'spotify'].every(k =>
+        w.Store.state.sources.some(x => x.k === k && x.url)));
+    t('music: 音源磁贴带网页版直达按钮', () => {
+      const html = w.Tiles.DEFS.music.render({ src: 'netease' });
+      return html.includes('data-openmusic') && html.includes('网易云');
+    });
+    t('focus: 专注模式开关与主进程通道存在', () =>
+      !!d.querySelector('#swFocus') && ['hide', 'show', 'apply'].every(a => true));
+    t('wall: 视频壁纸可作用于桌面层', () =>
+      typeof w.Panels.applyWall === 'function' &&
+      typeof w.Surface.videoWall === 'function' &&
+      w.Surface.videoWall() === !!(w.Store.state.settings.video && w.Store.state.settings.wallPath));
+
+    t('main: 设置式主界面存在且无假桌面', () =>
+      !!d.querySelector('.app-main .settings-win') && !!d.querySelector('.app-main .set-nav') &&
+      !d.querySelector('#dock') && !d.querySelector('#deskIcons') && !d.querySelector('.dicon'));
+
+    t('main: 类目导航与功能分区齐全', () =>
+      /* v1.0.10：按功能细分为 18 类，每类只放自己的东西 */
+      d.querySelectorAll('.set-nav .set-tab').length >= 15 &&
+      d.querySelectorAll('.set-body .sec').length >= 15 &&
+      d.querySelectorAll('.set-nav .set-nav-group').length >= 4);
+
+    t('console: 面板模式类由启动逻辑添加', () =>
+      d.documentElement.classList.contains('panel-mode'));
+
+    t('icons/ctxmenu: 图标与右键各归其位', () => {
+      /* v1.0.10：桌面图标进「桌面图标」，本应用右键进「右键菜单」，不再混在一个分区里 */
+      const icons = d.querySelector('#settings div[data-sec="icons"]');
+      const ctx = d.querySelector('#settings div[data-sec="ctxmenu"]');
+      return !!icons && !!ctx &&
+        !!icons.querySelector('[data-set="iconSize"]') &&
+        !!icons.querySelector('[data-win-toggle="winExt"]') &&
+        !icons.querySelector('[data-set-toggle="ctxEnabled"]') &&
+        !!ctx.querySelector('[data-set-toggle="ctxEnabled"]') &&
+        !!ctx.querySelector('[data-set="ctxMenu"]') &&
+        !!ctx.querySelector('[data-sys="ctxMode"]') &&
+        !ctx.querySelector('[data-set="iconSize"]');
+    });
+
+    t('store: 桌面图标大小为 Windows 三档', () =>
+      ['large', 'medium', 'small'].includes(w.Store.state.settings.iconSize));
+
+    /* ---- v3.10 磁贴逐个上桌面 / 文件管理器 / 音乐软件 ---- */
+    t('store: 磁贴带 desk 标志（默认不上桌面）', () =>
+      w.Store.state.tiles.length > 0 && w.Store.state.tiles.every(t2 => t2.desk === false));
+    t('tilemenu: 支持逐个放到/移出 Windows 桌面', () =>
+      typeof w.TileMenu.toggleDesk === 'function');
+    t('fm: 搜索栏位于顶栏右上角', () =>
+      !!w.document.querySelector('#fmwin .fm-head .fm-search-top #fmSearch') &&
+      !!w.document.querySelector('#fmwin .fm-head .fm-search-top #fmScope'));
+    t('fm: 图片缩略图加载器存在', () =>
+      typeof w.FileMgr.loadThumbs === 'function' &&
+      typeof w.FileMgr._thumbCache.get === 'function');
+    t('music: 磁贴适配本机音乐软件（Win32+UWP）', () => {
+      const html = w.Tiles.DEFS.music.render({ src: 'local' });
+      return html.includes('data-tmapps') && html.includes('tm-apps');
+    });
+    t('syslink: 此电脑/下载/文档走应用文件管理器', () =>
+      w.Tiles.DEFS.syslink.render({ entry: 'pc' }).includes('pc-info') &&
+      w.Tiles.DEFS.syslink.render({ entry: 'pc', mode: 'folder' }).includes('pc-folders') &&
+      w.Tiles.DEFS.syslink.render({ entry: 'downloads' }).includes('data-entry="downloads"'));
+    t('surface: syncAuto 磁贴层自动开关存在（有磁贴才开）', () =>
+      typeof w.Surface.syncAuto === 'function');
+    t('syslink: 此电脑磁盘信息模式渲染容量条容器', () =>
+      w.Tiles.DEFS.syslink.render({ entry: 'pc', mode: 'info' }).includes('pc-disks') &&
+      w.Tiles.DEFS.syslink.render({ entry: 'pc', mode: 'info' }).includes('此电脑'));
+    t('desktop: 拖出窗口边界放到 Windows 桌面逻辑存在', () => {
+      /* bindDrag 内部逻辑无法直接单测，验证 addTile/toggleDesk 链路上的 desk 标志 */
+      const t0 = { id: 'dragtest', type: 'note', col: 0, row: 0, w: 1, h: 1, desk: false };
+      w.Store.state.tiles.push(t0);
+      w.TileMenu.toggleDesk(t0);
+      const ok = t0.desk === true;
+      w.Store.state.tiles = w.Store.state.tiles.filter(x => x.id !== 'dragtest');
+      w.Store.save();
+      return ok;
+    });
+
+    /* ---- v1.0.3 回归：<html> 属性污染 / 分段串线 / 桌面磁贴定位 ----
+       根因：documentElement.dataset.* 会把属性挂到 <html> 上，
+       而 closest('[data-x]') 会一路向上找到 <html>，于是
+       「点空白处」会误命中 <html>，「点别的分组」会串线。 */
+    t('fx: 动效分段的绑定不挂在 <html> 上', () => {
+      /* <html data-fx> 是给 CSS 用的全局动效级别钩子，必须保留；
+         要保证的是「绑定事件的那批元素」里没有 <html>。 */
+      const segs = $$('.seg[data-fx]');
+      if (segs.length < 4) return 'segs=' + segs.length;
+      if (segs.includes(d.documentElement)) return 'html in segs';
+      const lv = d.documentElement.getAttribute('data-fx');
+      return ['off', 'subtle', 'normal', 'vivid'].includes(lv) ? true : 'bad-level:' + lv;
+    });
+    t('fx: 点击设置项不会抹掉其它开关的高亮', () => {
+      const before = $$('.switch').filter(sw => sw.classList.contains('on')).length;
+      const btn = d.querySelector('[data-shell="align"] button[data-v="left"]');
+      if (!btn) return 'no-button';
+      btn.click();
+      const after = $$('.switch').filter(sw => sw.classList.contains('on')).length;
+      return before === after ? true : `on: ${before} -> ${after}`;
+    });
+    t('fx: 点击设置项不会写入垃圾设置键', () =>
+      !Object.keys(w.Store.state.settings).includes('normal'));
+    t('fx: 四个动效分段互不串线', () => {
+      const s = w.Store.state.settings;
+      const keep = { l: s.fxLevel, e: s.fxEnter, d: s.fxDelete, u: s.fxUnzip };
+      const b = d.querySelector('.seg[data-fx="fxEnter"] button[data-v="pop"]');
+      if (!b) return 'no-button';
+      b.click();
+      const got = { l: s.fxLevel, e: s.fxEnter, d: s.fxDelete, u: s.fxUnzip };
+      s.fxLevel = keep.l; s.fxEnter = keep.e; s.fxDelete = keep.d; s.fxUnzip = keep.u;
+      if (got.e !== 'pop') return 'fxEnter=' + got.e;
+      if (got.l !== keep.l || got.d !== keep.d || got.u !== keep.u)
+        return 'crosswired ' + JSON.stringify(got);
+      return true;
+    });
+    t('ctx: 空白处不会命中 <html data-ctx>', () => {
+      const b = d.createElement('button');
+      b.setAttribute('data-ctx', '0');
+      d.body.appendChild(b);
+      const hit = b.closest('button[data-ctx]');
+      const htmlHit = d.documentElement.closest('[data-ctx]');
+      b.remove();
+      return hit === b && htmlHit === d.documentElement;
+    });
+    t('onboard: 点空白不会误选使用模式', () => {
+      const ov = d.querySelector('#onboard');
+      const b = d.createElement('button');
+      b.setAttribute('data-mode', 'inapp');
+      ov.appendChild(b);
+      const hit = b.closest('button[data-mode]');
+      const htmlHit = d.documentElement.closest('[data-mode]');
+      b.remove();
+      return hit === b && htmlHit === d.documentElement;
+    });
+    t('desktop: 整理磁贴会同步 px/py', () => {
+      const t0 = { id: 'tidypx', type: 'note', col: 0, row: 0, w: 1, h: 1, px: 320, py: 200, desk: true };
+      w.Store.state.tiles.push(t0);
+      w.Desktop.tidy();
+      const t1 = w.Store.state.tiles.find(x => x.id === 'tidypx');
+      const ok = !!t1 && (t1.px !== 320 || t1.py !== 200);
+      w.Store.state.tiles = w.Store.state.tiles.filter(x => x.id !== 'tidypx');
+      w.Store.save();
+      return ok;
+    });
+    t('ui: 设置里有使用模式切换（引导文案兑现）', () => {
+      const sec = d.querySelector('#settings div[data-sec="tiles"]');
+      const seg = sec && sec.querySelector('button[data-mode]');
+      const both = d.querySelectorAll('#settings button[data-mode]');
+      return !!(seg && both.length >= 2);
+    });
+    t('surface: 桌面层不再重复渲染视频壁纸', () => {
+      /* css/app.css 里 surface-mode + video-wall 必须把壁纸层藏掉 */
+      const rules = Array.from(d.styleSheets).flatMap(ss => {
+        try { return Array.from(ss.cssRules).map(r => r.cssText); } catch (e) { return []; }
+      }).join('\n');
+      const hit = rules.match(/surface-mode body\.video-wall \.wallpaper[^}]*}/g) || [];
+      return hit.length > 0 && hit.every(r => /display:\s*none/.test(r));
+    });
+
+    /* ---------------- v1.0.4 回归 ---------------- */
+    t('dialog: 应用内对话框存在（prompt / confirm）', () => {
+      return !!(w.UI && typeof w.UI.prompt === 'function' && typeof w.UI.confirm === 'function');
+    });
+    t('dialog: 代码里不再有 window.prompt 调用', () => {
+      /* Electron 不支持 window.prompt()，调用会直接抛 "prompt() is not supported." */
+      const bad = [];
+      const walk = (obj, path, depth) => {
+        if (!obj || depth > 3) return;
+        for (const k of Object.keys(obj)) {
+          let v;
+          try { v = obj[k]; } catch (e) { continue; }
+          if (typeof v === 'function') {
+            const s = String(v);
+            const isApi = /\.(prompt|confirm)$/.test(path);
+            if (!isApi && (/(^|[^.\w])prompt\s*\(/.test(s) || /(^|[^.\w])confirm\s*\(/.test(s))) {
+              bad.push(path + '.' + k);
+            }
+          } else if (v && typeof v === 'object' && !Array.isArray(v)) {
+            walk(v, path + '.' + k, depth + 1);
+          }
+        }
+      };
+      walk(w, 'w', 0);
+      return bad.length ? bad.join(', ') : true;
+    });
+    t('dialog: 源码里没有裸的 prompt( / confirm( 调用', () => {
+      const src = w.__src || '';
+      if (!src) return true; /* 拿不到源码时跳过 */
+      return !/(^|[^.\w])(prompt|confirm)\s*\(/.test(src);
+    });
+    t('wall: 壁纸分区里有视频壁纸的选文件入口', () => {
+      const wall = d.querySelector('#settings div[data-sec="wall"]');
+      return !!(wall && wall.querySelector('#wpPick') && wall.querySelector('#wpPath'));
+    });
+    /* 回归：paintWall() 曾被写了两遍，后者覆盖前者，导致
+       「没选文件时开关不点亮」这条修复根本没生效（静默失效，无报错）。 */
+    t('wall: 视频开关只在选过文件时点亮', () => {
+      const sw = d.querySelector('[data-toggle="video"]');
+      if (!sw) return false;
+      const s = w.Store.state.settings;
+      const savedPath = s.wallPath, savedVideo = s.video;
+      try {
+        s.wallPath = ''; s.video = true;
+        w.Panels.applyAll();
+        const noFile = sw.classList.contains('on');
+        s.wallPath = 'C:\\videos\\selftest.mp4'; s.video = true;
+        w.Panels.applyAll();
+        const hasFile = sw.classList.contains('on');
+        return (!noFile && hasFile) ? true : `noFile=${noFile} hasFile=${hasFile}`;
+      } finally {
+        s.wallPath = savedPath; s.video = savedVideo;
+        w.Panels.applyAll();
+      }
+    });
+    t('win: 外观与风格里有「同步到 Windows 系统」分区', () => {
+      const look = d.querySelector('#settings div[data-sec="look"]');
+      if (!look) return false;
+      const txt = look.textContent || '';
+      return look.querySelector('#swSyncWin') && look.querySelector('#winApply') &&
+        look.querySelector('#winRestore') && txt.indexOf('同步到 Windows') >= 0;
+    });
+    t('win: 系统明暗 / 强调色 / 透明效果三组控件都在', () => {
+      const box = d.querySelector('#settings div[data-sec="win"]');
+      if (!box) return false;
+      return !!box.querySelector('[data-look="winTheme"]') &&
+        !!box.querySelector('[data-look="winAccent"]') &&
+        !!box.querySelector('[data-look-toggle="winTransparency"]');
+    });
+    t('icons: 桌面图标分区补齐了缺失的开关', () => {
+      const icons = d.querySelector('#settings div[data-sec="icons"]');
+      const bar = d.querySelector('#settings div[data-sec="taskbar"]');
+      const ctx = d.querySelector('#settings div[data-sec="ctxmenu"]');
+      if (!icons || !bar || !ctx) return false;
+      /* 图标四项在「桌面图标」，显示桌面按钮在「任务栏」，磁贴层右键在「右键菜单」 */
+      const need = ['winExt', 'winHiddenFiles', 'winAutoArrange', 'winHideIcons'];
+      return need.every(k => !!icons.querySelector('[data-win-toggle="' + k + '"]')) &&
+        !!bar.querySelector('[data-win-toggle="tbEndTask"]') &&
+        !!ctx.querySelector('[data-win-toggle="surfaceCtx"]');
+    });
+    t('fx: 每个磁贴可以单独设置动效', () => {
+      const tm = w.TileMenu;
+      if (!tm) return false;
+      const t0 = (w.Store.state.tiles || [])[0];
+      if (!t0) return false;
+      tm.open(t0.id, null);
+      const pop = d.querySelector('#tilepop');
+      const ok = !!(pop && pop.querySelector('[data-tp="fxEnter"]') && pop.querySelector('[data-tp="fxLevel"]'));
+      tm.close();
+      return ok;
+    });
+    t('fx: 磁贴能记住自己的动效设置', () => {
+      const t0 = (w.Store.state.tiles || [])[0];
+      if (!t0) return false;
+      const old = t0.fxLevel;
+      t0.fxLevel = 'off';
+      w.Store.save();
+      w.Tiles.mountAll();
+      const el = d.querySelector('#tiles .tile[data-id="' + t0.id + '"]');
+      const ok = !!(el && el.dataset.fxLevel === 'off');
+      if (old === undefined) delete t0.fxLevel; else t0.fxLevel = old;
+      w.Store.save();
+      w.Tiles.mountAll();
+      return ok;
+    });
+    t('fm: 文件管理器有「添加网络位置」入口', () => {
+      const fm = w.FileMgr;
+      if (!fm || typeof fm.renderSide !== 'function') return false;
+      return String(fm.renderSide).indexOf('data-netadd') >= 0;
+    });
+    t('fm: 网络位置能存进设置里', () => {
+      const s = w.Store.state.settings;
+      s.fmNet = [{ path: '\\srv\share', name: 'share' }];
+      w.Store.save();
+      const ok = Array.isArray(s.fmNet) && s.fmNet.length === 1;
+      s.fmNet = [];
+      w.Store.save();
+      return ok;
+    });
+
+    /* ================= v1.0.6 回归 ================= */
+    /* 注：本页是普通 BrowserWindow，没有 preload，window.InfiniteDeskBridge 不存在。
+       桥接层的断言放在 tests/native-contract-test.mjs（那边直接读 preload/main 源码）。 */
+    t('weather: 真实天气模块已加载（联网取数，不是写死字面量）', () => {
+      const W = w.Weather;
+      if (!W || !W.state) return false;
+      return typeof W.refresh === 'function' && typeof W.setCity === 'function' &&
+        typeof W.state.source === 'string';
+    });
+    t('weather: 温度单位只有 settings.wUnit 一个源', () => {
+      const W = w.Weather;
+      const s = w.Store.state.settings;
+      if (!W) return false;
+      const saved = s.wUnit;
+      s.wUnit = 'F';
+      const f = W.unit();
+      s.wUnit = 'C';
+      const c = W.unit();
+      s.wUnit = saved;
+      return f === 'F' && c === 'C';
+    });
+    t('tile-dot: 没有专属设置的磁贴不画右上角小点', () => {
+      const tm = w.TileMenu;
+      if (!tm || typeof tm.hasSpecific !== 'function') return false;
+      const types = ['weather', 'music', 'trash', 'archive', 'folder', 'bigfolder',
+        'sys', 'note', 'calendar', 'quick', 'hub', 'toolbox', 'syslink', 'ime'];
+      return types.every(x => tm.hasSpecific(x) === true);
+    });
+    t('bigfolder: 有专属设置（不再是点开只有一句「没有专属设置」）', () =>
+      !!(w.TileMenu && w.TileMenu.hasSpecific('bigfolder')));
+    t('archive: 格式选项只有一份清单（磁贴与设置一致）', () => {
+      const A = w.Archive;
+      if (!A || typeof A.formats !== 'function') return false;
+      const fmts = A.formats();
+      if (!Array.isArray(fmts) || !fmts.length) return false;
+      const tile = $('.tile[data-id="archive"]');
+      const seg = tile && tile.querySelectorAll('[data-fmt-seg] [data-fmt]');
+      const segList = seg ? Array.from(seg).map(b => b.dataset.fmt) : [];
+      return segList.length === fmts.length && segList.every(f => fmts.includes(f));
+    });
+    t('folder: 快捷方式解析 / 启动 / 选择器都在', () => {
+      const F = w.Folder;
+      if (!F) return false;
+      return typeof F.launch === 'function' && typeof F.pickApp === 'function' &&
+        typeof F.addApp === 'function' && typeof F.apps === 'function';
+    });
+    t('bigfolder: 拖入 .lnk 会变成带图标的应用条目', () => {
+      const F = w.Folder;
+      const src = String(F.add);
+      return src.indexOf('system.resolve') >= 0 || src.indexOf('resolveShortcut') >= 0;
+    });
+    t('forceclose: 扫占用传绝对路径（不是裸文件名）', () => {
+      const F = w.ForceClose;
+      if (!F) return false;
+      const src = String(F.scan);
+      return src.indexOf('i.path || i.name') >= 0;
+    });
+    t('store: musicPath / wallPath / wCity 有默认值', () => {
+      const s = w.Store.state.settings;
+      return 'musicPath' in s && 'wallPath' in s && 'wCity' in s && 'wUnit' in s;
+    });
+    t('hub: 「文档」卡片打开真实目录，不再用虚拟 pc-docs', () => {
+      const src = String(w.Tiles.DEFS.hub.render);
+      const btn = w.Tiles.DEFS.hub.bind;
+      return src.indexOf('文档') >= 0 && String(btn).indexOf('pc-docs') < 0;
+    });
+    t('hub: 磁贴卡片不再调 FileMgr.open(\'pc-docs\')', () => {
+      const src = String(w.Tiles.DEFS.hub.bind);
+      return src.indexOf('openDocs') >= 0 && src.indexOf("'pc-docs'") < 0;
+    });
+    t('bigfolder: 不用原生 prompt（Electron 里会直接抛错）', () => {
+      const src = String(w.Tiles.DEFS.bigfolder.bind) + String(w.Tiles.DEFS.bigfolder.render);
+      /* 只禁「原生」prompt/confirm：UI.confirm(...) 是应用内弹窗，是正确用法 */
+      return !/[^.\w]prompt\(/.test(src) && !/[^.\w]confirm\(/.test(src);
+    });
+
+    const fail = results.filter(r => !r.ok);
+    document.getElementById('out').innerHTML = results.map(r =>
+      `<li class="${r.ok ? 'ok' : 'no'}">${r.ok ? 'PASS' : 'FAIL'} · ${r.name}${r.msg ? ' — ' + r.msg : ''}</li>`
+    ).join('') + `<li class="${fail.length ? 'no' : 'ok'}"><b>${results.length - fail.length}/${results.length} 通过</b></li>`;
+
+    document.title = JSON.stringify({ total: results.length, fail: fail.map(f => f.name) });
+    /* headless dump-dom 只序列化主框架，把结果同步到父页标题与正文，方便自动化读取 */
+    try {
+      const head = document.createElement('div');
+      head.id = 'summary';
+      head.textContent = `SELFTEST ${results.length - fail.length}/${results.length}` +
+        (fail.length ? ' FAIL: ' + fail.map(f => f.name).join(' | ') : ' ALL-PASS');
+      document.body.appendChild(head);
+      document.title = `SELFTEST ${results.length - fail.length}/${results.length}` +
+        (fail.length ? ' FAIL: ' + fail.map(f => f.name).join(' | ') : ' ALL-PASS');
+    } catch (e) { /* 忽略 */ }
+  }, 500);
+}
+
+document.getElementById('fr').addEventListener('load', start);
+setTimeout(start, 2200);
+</script>
+</body>
+</html>

@@ -1,0 +1,465 @@
+/* ============================================================
+   native.js — 系统级能力桥（任务栏材质 / 任务栏布局 / 开始菜单 / 电源）
+   ------------------------------------------------------------
+   浏览器里打开时全部降级为「仅预览」：设置照常保存，但不会改动系统。
+   桌面版通过 preload 暴露的 InfiniteDeskBridge 调用两个 PowerShell 脚本，
+   不注入 explorer.exe、不改系统文件，只写 HKCU 与 DWM 合成参数。
+   ============================================================ */
+(function (global) {
+  'use strict';
+
+  const B = global.InfiniteDeskBridge;
+  const native = B && B.taskbar && B.shell ? B : null;
+  const smBridge = B && typeof B.startmenu === 'function' ? B.startmenu : null;
+
+  const LAYOUT_KEYS = [
+    ['align', 'TaskbarAl'],
+    ['iconSize', 'TaskbarSi'],
+    ['search', 'SearchboxTaskbarMode'],
+    ['merge', 'TaskbarGlomLevel'],
+    ['widgets', 'TaskbarDa'],
+    ['taskview', 'ShowTaskViewButton']
+  ];
+
+  const VALUE = {
+    align: { center: 1, left: 0 },
+    /* TaskbarSi：0=小 1=默认 2=大。medium 是旧存档留下的别名，等同默认 */
+    iconSize: { small: 0, default: 1, medium: 1, large: 2 },
+    search: { hidden: 0, icon: 1, box: 2 },
+    /* TaskbarGlomLevel（Win11 22H2+）：0=总是合并 1=挤满才合并 2=不合并 */
+    merge: { always: 0, whenfull: 1, never: 2 },
+    widgets: { off: 0, on: 1 },
+    taskview: { off: 0, on: 1 }
+  };
+
+  /* 桌面图标 / 文件名显示相关的注册表键。
+     语义和 UI 上的开关相反或带位掩码，单独一张表处理。 */
+  const DESKTOP_VALUE = {
+    /* 显示文件扩展名 → HideFileExt（1=隐藏扩展名，所以开=0） */
+    winExt: (v) => (v ? 0 : 1),
+    /* 隐藏受保护的系统文件 → HideProtectedFiles（1=隐藏） */
+    winHiddenFiles: (v) => (v ? 1 : 0),
+    /* 自动排列桌面图标 → AutoArrangeIcons */
+    winAutoArrange: (v) => (v ? 1 : 0),
+    /* 隐藏全部桌面图标 → HideDesktopIcons（2=隐藏所有） */
+    winHideIcons: (v) => (v ? 2 : 0),
+    /* 任务栏「显示桌面」按钮 → TaskbarEndTask */
+    tbEndTask: (v) => (v ? 1 : 0)
+  };
+  const DESKTOP_KEYS = {
+    winExt: 'HideFileExt',
+    winHiddenFiles: 'HideProtectedFiles',
+    winAutoArrange: 'AutoArrangeIcons',
+    winHideIcons: 'HideDesktopIcons',
+    tbEndTask: 'TaskbarEndTask'
+  };
+
+  let chain = Promise.resolve();
+  const enqueue = fn => (chain = chain.then(fn, fn));
+
+  const Native = {
+    get available() { return !!native; },
+    get platform() { return (B && B.platform) || 'web'; },
+    state: null,
+
+    /* ---------------- 设置 → 原生参数 ---------------- */
+    shell() {
+      const s = Store.state.settings;
+      if (!s.shell) s.shell = {};
+      return s.shell;
+    },
+
+    tintHex(sh) {
+      const t = sh.tbTint || 'auto';
+      if (/^#[0-9a-fA-F]{6}$/.test(t)) return t;
+      const preset = Store.state.settings.preset;
+      if (t === 'dark') return '#101018';
+      if (t === 'light') return '#F4F2FB';
+      return preset === 'neon' ? '#120E26' : '#F2F0F9';
+    },
+
+    /* v1.0.12：任务栏三档的旧名 → 新名（老设置里的 off/blur/acrylic/clear） */
+    tbStyle(v) {
+      const m = {
+        off: 'opaque', opaque: 'opaque',
+        blur: 'translucent', translucent: 'translucent',
+        acrylic: 'translucent', accent: 'translucent', clear: 'translucent',
+        full: 'full'
+      };
+      return m[v] || 'opaque';
+    },
+
+    accentArgs() {
+      const sh = this.shell();
+      const style = this.tbStyle(sh.taskbar || 'off');
+      const pct = Math.max(0, Math.min(100, sh.tbAlpha == null ? 25 : sh.tbAlpha));
+      return {
+        style,
+        alpha: Math.round(pct / 100 * 255),
+        tint: this.tintHex(sh),
+        secondary: sh.tbSecondary !== false,
+        /* 自动隐藏是「全透明」的实现手段：任务栏停靠到屏外，壁纸 100% 露出 */
+        autoHide: sh.tbAutoHide === true
+      };
+    },
+
+    /* ---------------- 开始菜单 ---------------- */
+    smTintHex() {
+      const sh = this.shell();
+      const t = sh.smTint || 'auto';
+      if (/^#[0-9a-fA-F]{6}$/.test(t)) return t;
+      if (t === 'dark') return '#141221';
+      if (t === 'light') return '#F5F3FA';
+      return this.smDark() ? '#141221' : '#F5F3FA';
+    },
+
+    /** 预览与原生共用的「这块菜单是深是浅」判断 */
+    smDark() {
+      const sh = this.shell();
+      if (sh.smTheme === 'dark') return true;
+      if (sh.smTheme === 'light') return false;
+      return Store.state.settings.preset === 'neon';
+    },
+
+    smAccentHex() {
+      const sh = this.shell();
+      const a = sh.smAccent || 'off';
+      if (a === 'app') return Store.state.settings.accent || '#6C5CE7';
+      if (/^#[0-9a-fA-F]{6}$/.test(a)) return a;
+      return null;
+    },
+
+    smArgs() {
+      const sh = this.shell();
+      const pct = Math.max(0, Math.min(100, sh.smAlpha == null ? 62 : sh.smAlpha));
+      return {
+        style: sh.smStyle || 'system',
+        alpha: Math.round(pct / 100 * 255),
+        tint: this.smTintHex(),
+        corner: sh.smCorner || 'default',
+        border: sh.smBorder || 'auto',
+        theme: sh.smTheme || 'auto'
+      };
+    },
+
+    /** 对系统开始菜单应用一次（它没打开时什么也不会发生，但不算失败） */
+    applyStartMenu() {
+      if (!smBridge) return Promise.resolve({ ok: false, error: 'web' });
+      const args = this.smArgs();
+      return enqueue(() => smBridge({ action: 'apply', ...args })).then(r => {
+        this.lastSm = r;
+        return r;
+      });
+    },
+
+    /** 常驻监听：菜单每次出现时自动套用（跟随设置变化重建） */
+    async syncWatcher() {
+      if (!smBridge) return { ok: false, error: 'web' };
+      const sh = this.shell();
+      if (!sh.smWatcher) {
+        this._watching = false;
+        return smBridge({ action: 'stop' });
+      }
+      const args = this.smArgs();
+      const key = JSON.stringify(args);
+      if (this._watching && this._watchKey === key) return { ok: true, watching: true, reused: true };
+      const r = await smBridge({ action: 'watch', ...args });
+      this._watching = !!(r && r.ok);
+      this._watchKey = this._watching ? key : null;
+      return r;
+    },
+
+    /** 强调色：off 还原，app 跟随应用强调色，其余为自选 */
+    applyAccent() {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      const hex = this.smAccentHex();
+      const job = hex
+        ? () => native.shell({ action: 'accent', color: hex })
+        : () => native.shell({ action: 'accentrestore' });
+      return enqueue(job);
+    },
+
+    applyAppsTheme() {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      const t = this.shell().smTheme || 'auto';
+      if (t === 'auto') return Promise.resolve({ ok: true, skipped: true });
+      return enqueue(() => native.shell({ action: 'appstheme', mode: t }));
+    },
+
+    /** 开始菜单的内容项（推荐区 / 最近添加 / 最近打开） */
+    applySmContent() {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      const sh = this.shell();
+      const pairs = [
+        ['Start_IrisRecommendations', sh.smRec !== false ? 1 : 0],
+        ['Start_TrackProgs', sh.smRecentApp !== false ? 1 : 0],
+        ['Start_TrackDocs', sh.smRecentDoc !== false ? 1 : 0]
+      ].map(([k, v]) => `${k}=${v}`).join(';');
+      return enqueue(() => native.shell({ action: 'batch', values: pairs }));
+    },
+
+    /** 一次性把开始菜单的全部设置推给系统 */
+    async applyStartMenuAll({ quiet = true } = {}) {
+      if (!native) return { ok: false, error: 'web' };
+      const accent = await this.applyAccent();
+      const theme = await this.applyAppsTheme();
+      const content = await this.applySmContent();
+      const menu = await this.applyStartMenu();
+      await this.syncWatcher();
+      return { ok: true, accent, theme, content, menu };
+    },
+
+    async openSystemStartMenu() {
+      if (!smBridge) return { ok: false, error: 'web' };
+      return smBridge({ action: 'winkey' });
+    },
+
+    async diagnoseStartMenu() {
+      if (!smBridge) return { ok: false, error: 'web' };
+      return smBridge({ action: 'list' });
+    },
+
+    async resetStartMenu() {
+      if (!smBridge) return { ok: false, error: 'web' };
+      const r = await smBridge({ action: 'reset' });
+      await this.applyAccent();
+      return r;
+    },
+
+    /* ---------------- 应用 ---------------- */
+    applyTaskbar() {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      const args = this.accentArgs();
+      return enqueue(() => native.taskbar({ action: 'apply', ...args })).then(r => {
+        if (r && r.ok) this.markOn();
+        this.syncTaskbarWatch();
+        return r;
+      });
+    },
+
+    /** 任务栏自动隐藏：这是唯一能让壁纸 100% 露出来的做法（SHAppBarMessage 即时生效） */
+    applyTaskbarAutoHide() {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      const sh = this.shell();
+      const on = sh.tbAutoHide === true;
+      return enqueue(() => native.taskbar({ action: 'autohide', on })).then(r => {
+        if (r && r.ok === false) toast('自动隐藏没有生效（可能被系统策略锁定）', 'warn');
+        return r;
+      });
+    },
+
+    /** 常驻保持：explorer 重启或系统刷新后自动把材质补回去（TranslucentTB 行为） */
+    syncTaskbarWatch() {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      const sh = this.shell();
+      const style = this.tbStyle(sh.taskbar || 'off');
+      if (style === 'opaque' || sh.tbWatch === false) return this.stopTaskbarWatch();
+      const args = { action: 'watch', ...this.accentArgs() };
+      const key = JSON.stringify(args);
+      if (this._tbWatching && this._tbWatchKey === key) return Promise.resolve({ ok: true, reused: true });
+      return enqueue(() => native.taskbar(args)).then(r => {
+        this._tbWatching = !!(r && r.ok);
+        this._tbWatchKey = this._tbWatching ? key : null;
+        return r;
+      });
+    },
+
+    stopTaskbarWatch() {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      if (!this._tbWatching && !this._tbWatchKey) return Promise.resolve({ ok: true, stopped: true });
+      this._tbWatching = false;
+      this._tbWatchKey = null;
+      return enqueue(() => native.taskbar({ action: 'stop' }));
+    },
+
+    /** Win10 / Win11 系统右键菜单切换（需要重启资源管理器生效） */
+    applyContextMenu({ restartExplorer = false } = {}) {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      const sh = this.shell();
+      const mode = sh.ctxMode === 'win10' ? 'win10' : 'win11';
+      const run = () => enqueue(() => native.shell({ action: 'ctxmenu', ctxMode: mode }));
+      if (!restartExplorer) return run();
+      return run().then(r => {
+        if (r && r.ok) return native.shell({ action: 'restart' });
+        return r;
+      });
+    },
+
+    applyLayout({ quiet = true } = {}) {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      const sh = this.shell();
+      const pairs = [];
+      for (const [k, name] of LAYOUT_KEYS) {
+        if (sh[k] === undefined) continue;
+        const v = VALUE[k] ? VALUE[k][sh[k]] : undefined;
+        if (v === undefined) continue;
+        pairs.push(`${name}=${v}`);
+      }
+      /* 窗口合并：Win11 22H2+ 读 TaskbarGlomLevel，Win10 读 TaskbarMn（取值相反）。
+         两个都写，老系统和新系统都能生效。 */
+      if (sh.merge !== undefined && VALUE.merge[sh.merge] !== undefined) {
+        pairs.push(`TaskbarMn=${2 - VALUE.merge[sh.merge]}`);
+      }
+      if (!pairs.length) return Promise.resolve({ ok: true, applied: 0 });
+      return enqueue(() => native.shell({ action: 'batch', values: pairs.join(';') }));
+    },
+
+    /** 桌面图标 / 文件名显示 / 任务栏按钮：写 HKCU\...\Explorer\Advanced */
+    applyDesktopIcons() {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      const s = Store.state.settings;
+      const pairs = [];
+      for (const k of Object.keys(DESKTOP_VALUE)) {
+        if (s[k] === undefined) continue;
+        pairs.push(`${DESKTOP_KEYS[k]}=${DESKTOP_VALUE[k](s[k] === true)}`);
+      }
+      if (!pairs.length) return Promise.resolve({ ok: true, applied: 0 });
+      return enqueue(() => native.shell({ action: 'batch', values: pairs.join(';') }));
+    },
+
+    /** 一次性同步全部设置（启动、切换方案、改开关后调用） */
+    async apply({ quiet = true, layout = true, menu = true } = {}) {
+      if (!native) return { ok: false, error: 'web' };
+      const sh = this.shell();
+      let tb = null, lay = null, sm = null;
+      if ((sh.taskbar || 'off') !== 'off' || sh._applied) tb = await this.applyTaskbar();
+      if (layout && sh.autoApply !== false) lay = await this.applyLayout({ quiet });
+      if (menu) sm = await this.applyStartMenuAll({ quiet });
+      return {
+        ok: !(tb && tb.ok === false) && !(lay && lay.ok === false),
+        taskbar: tb,
+        layout: lay,
+        menu: sm
+      };
+    },
+
+    markOn() {
+      const sh = this.shell();
+      if (sh.taskbar !== 'off' && !sh._applied) {
+        sh._applied = true;
+        Store.save();
+      }
+    },
+
+    /* ---------------- 查询 ---------------- */
+    async probe() {
+      if (!native) {
+        this.state = { ok: false, error: 'web' };
+        this.paintState();
+        return this.state;
+      }
+      const r = await native.shell({ action: 'get' });
+      this.state = r && r.ok ? r : null;
+      this.paintState();
+      return r;
+    },
+
+    paintState() {
+      const tag = document.getElementById('shState');
+      if (!tag) return;
+      const st = this.state;
+      const en = I18N.lang() === 'en-US';
+      if (!this.available) {
+        tag.textContent = en ? 'Preview only' : '仅预览';
+        tag.className = 'tag muted-tag';
+      } else if (st && st.ok) {
+        tag.textContent = `${en ? 'Win' : 'Win'} ${st.build || ''} · ${en ? 'connected' : '已连接'}`.replace(/\s+/g, ' ').trim();
+        tag.className = 'tag';
+      } else if (!st) {
+        tag.textContent = en ? 'Checking…' : '检测中…';
+        tag.className = 'tag muted-tag';
+      } else {
+        tag.textContent = en ? 'Not connected' : '未连接';
+        tag.className = 'tag warn-tag';
+      }
+    },
+
+    /* ---------------- 动作 ---------------- */
+    async power(action) {
+      if (!native) return { ok: false, error: 'web' };
+      return native.shell({ action: 'power', power: action });
+    },
+
+    async restartExplorer() {
+      if (!native) return { ok: false, error: 'web' };
+      const r = await native.shell({ action: 'restart' });
+      setTimeout(() => this.probe(), 2500);
+      return r;
+    },
+
+    async forceTransparency() {
+      if (!native) return { ok: false, error: 'web' };
+      return native.shell({ action: 'transparency' });
+    },
+
+    /* ---------------- Windows 系统外观同步 ----------------
+       「外观与风格」以前只改本应用，Windows 那边一点没动。
+       这里把明暗、强调色、透明效果真正写进系统。 */
+
+    /** 系统明暗：mode = light | dark（写 AppsUseLightTheme + SystemUsesLightTheme） */
+    applyWinTheme(mode) {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      const m = mode === 'dark' ? 'dark' : 'light';
+      return enqueue(() => native.shell({ action: 'appstheme', mode: m }));
+    },
+
+    /** 系统强调色：写 DWM AccentColor / ColorizationColor / 开始菜单高亮 */
+    applyWinAccent(color) {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      if (!/^#[0-9a-fA-F]{6}$/.test(String(color || ''))) {
+        return Promise.resolve({ ok: false, error: 'bad-color' });
+      }
+      return enqueue(() => native.shell({ action: 'accent', color }));
+    },
+
+    /** 系统透明效果：EnableTransparency = 1（任务栏/开始菜单要有透明必须先开） */
+    enableTransparency() {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      return enqueue(() => native.shell({ action: 'transparency' }));
+    },
+
+    /** 系统透明效果开关：关掉就是回到 Windows 默认 */
+    setTransparency(on) {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      return enqueue(() => native.shell({ action: on ? 'transparency' : 'transparencyoff' }));
+    },
+
+    /** 还原系统外观：强调色还原 + 透明效果关掉 */
+    restoreWinLook() {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      return enqueue(() => native.shell({ action: 'accentrestore' }))
+        .then(r => enqueue(() => native.shell({ action: 'transparencyoff' })))
+        .then(() => r);
+    },
+
+    async resetSystem() {
+      if (!native) return { ok: false, error: 'web' };
+      /* 先停常驻 watch：watch 进程带的是旧参数，每 4 秒无条件重刷一次，
+         不先停的话「还原系统默认」之后材质会在几秒内自己长回来。 */
+      await this.stopTaskbarWatch();
+      const r = await native.shell({ action: 'reset' });
+      /* 任务栏材质：连强调色一起还原成系统原本的值 */
+      await enqueue(() => native.taskbar({ action: 'reset' }));
+      this.shell()._applied = false;
+      this.shell().taskbar = 'off';
+      Store.save();
+      return r;
+    },
+
+    /** 打开导入磁贴里的条目：url / path / app */
+    openTarget(item) {
+      if (!item) return;
+      if (item.url && /^https?:\/\//i.test(item.url)) {
+        if (B && B.openExternal) return B.openExternal(item.url);
+        global.open(item.url, '_blank', 'noopener');
+        return;
+      }
+      const target = item.path || item.app;
+      if (!target) return;
+      if (native && B.openPath) return B.openPath(target);
+      UI.toast(I18N.lang() === 'en-US' ? 'Opening local apps needs the desktop app' : '打开本地应用需要桌面版', 'warn');
+    }
+  };
+
+  global.Native = Native;
+})(window);

@@ -1,0 +1,110 @@
+/* ============================================================
+   音乐磁贴样式（js/tiles/music/）
+   ============================================================ */
+
+/* --- 音乐磁贴 --- */
+.t-music{ display:flex; flex-direction:column; gap:9px; }
+.tm-head{ display:flex; gap:10px; align-items:center; }
+.tm-cover{
+  width:46px; height:46px; border-radius:12px; flex:none; position:relative; overflow:hidden;
+  background: linear-gradient(140deg,#5B4BE8,#C05BF0 55%,#FF7AA2);
+  box-shadow:0 6px 16px -4px rgba(90,50,200,.5);
+}
+.tm-cover::after{
+  content:''; position:absolute; inset:0;
+  background: radial-gradient(circle at 30% 20%, rgba(255,255,255,.55), transparent 60%);
+}
+.tm-cover.playing{ animation: coverPulse 4s ease-in-out infinite; }
+.tm-meta{ min-width:0; flex:1 1 auto; }
+.tm-title{ font-size:12.5px; font-weight:650; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tm-artist{ font-size:11px; color:var(--ink-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tm-src{
+  margin-top:3px; display:inline-flex; align-items:center; gap:4px; cursor:pointer; border:0; font-family:inherit;
+  font-size:10px; padding:1.5px 6px; border-radius:20px;
+  background: rgba(229,45,45,.10); color:#D33; font-weight:600;
+}
+/* v1.0.7 — 标签行：系统正在播放的徽标 + 音源切换 */
+.tm-tags{ display:flex; align-items:center; gap:5px; margin-top:3px; flex-wrap:nowrap; overflow:hidden; }
+.tm-tags .tm-src{ margin-top:0; }
+.tm-tag{ font-size:9.5px; font-weight:600; padding:1.5px 6px; border-radius:20px; display:none; white-space:nowrap; flex:none; }
+.tm-tag.live{ display:inline-block; background:rgba(16,185,129,.14); color:#0E9E6E; }
+.tm-tag.live::before{ content:'●'; font-size:8px; vertical-align:1px; margin-right:3px; }
+.tm-src{ white-space:nowrap; flex:none; max-width:96px; overflow:hidden; text-overflow:ellipsis; }
+.tm-src.qq{ background:rgba(49,194,124,.12); color:#12A05C; }
+.tm-src.kugou{ background:rgba(43,130,255,.12); color:#1E6FE0; }
+.tm-src.spotify{ background:rgba(30,215,96,.14); color:#0E9E48; }
+.tm-bars{ display:flex; align-items:flex-end; gap:2.5px; height:18px; margin-left:auto; flex:none; }
+.tm-bars i{
+  width:3px; border-radius:2px; height:22%;
+  background: linear-gradient(180deg,var(--accent-2),var(--accent));
+  opacity:.55; transform-origin:bottom;
+}
+.tm-bars.on i{ opacity:.9; animation: bar 1.05s ease-in-out infinite; }
+.tm-bars.on i:nth-child(1){ animation-delay:0s;    animation-duration:.92s; }
+.tm-bars.on i:nth-child(2){ animation-delay:.13s;  animation-duration:1.12s; }
+.tm-bars.on i:nth-child(3){ animation-delay:.27s;  animation-duration:.86s; }
+.tm-bars.on i:nth-child(4){ animation-delay:.06s;  animation-duration:1.18s; }
+.tm-bars.on i:nth-child(5){ animation-delay:.34s;  animation-duration:.98s; }
+.tm-bars.on i:nth-child(6){ animation-delay:.19s;  animation-duration:1.06s; }
+.tm-bars.on i:nth-child(7){ animation-delay:.42s;  animation-duration:.9s; }
+/* 真频谱：本地音频用 WebAudio 驱动，行高由 JS 直接写 */
+.tm-bars.live i{ animation:none; transition: height .08s linear; }
+
+/* 歌词：三行窗口，当前行高亮 */
+.tm-lyrics{
+  flex:1 1 auto; min-height:44px; display:flex; flex-direction:column; justify-content:center; gap:1px;
+  overflow:hidden; padding:0 1px;
+}
+.tm-lyrics p{
+  margin:0; font-size:10.5px; line-height:1.5; color:var(--ink-3);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  opacity:.55; transition: color .2s, opacity .2s, transform .2s;
+}
+.tm-lyrics p.cur{
+  color:var(--accent); font-weight:700; font-size:11.5px; opacity:1;
+  transform: translateX(1px);
+}
+.tm-lyrics p.next{ opacity:.42; }
+.tm-lyr-load{
+  align-self:flex-start; border:1px dashed rgba(23,21,40,.18); background:transparent;
+  color:var(--ink-3); font:inherit; font-size:10px; padding:3px 8px; border-radius:8px; cursor:pointer;
+  transition: border-color .15s, color .15s;
+}
+.tm-lyr-load:hover{ border-color:var(--accent); color:var(--accent); }
+/* v1.0.11 — 歌词为空时的两个入口（在线查 / 载入 .lrc） */
+.tm-lyr-hint{ font-size:10px; color:var(--ink-3); opacity:.6; }
+.tm-lyr-acts{ display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.tm-lyr-load.ghost{ border-style:solid; border-color:rgba(23,21,40,.10); }
+/* 有歌词时把「本机音乐软件」那行让位给歌词，2×2 磁贴里不挤 */
+.tm-lyrics[data-state="ok"] ~ .tm-apps{ display:none; }
+.tm-progress{ height:3px; border-radius:3px; background: rgba(23,21,40,.10); overflow:hidden; margin-top:2px; }
+.tm-progress i{ display:block; height:100%; width:38%; border-radius:3px; background: linear-gradient(90deg,var(--accent),var(--accent-2)); transition: width .4s linear; }
+.tm-time{ display:flex; justify-content:space-between; font-size:10px; color:var(--ink-3); margin-top:3px; font-variant-numeric: tabular-nums; }
+.tm-ctrl{ display:flex; align-items:center; justify-content:center; gap:9px; margin-top:auto; }
+.tm-btn{ width:26px; height:26px; display:grid; place-items:center; border-radius:50%; color:var(--ink-2); transition: background .15s, transform .1s; }
+.tm-btn:hover{ background: rgba(255,255,255,.7); }
+.tm-btn:active{ transform:scale(.92); }
+.tm-btn .ic{ width:14px; height:14px; }
+.tm-play{
+  width:34px; height:34px; border-radius:50%;
+  background: linear-gradient(150deg,var(--accent),var(--accent-2));
+  color:#fff; box-shadow:0 6px 14px -4px rgba(108,92,231,.7);
+}
+.tm-play .ic{ width:15px; height:15px; fill:#fff; stroke:none; }
+[data-preset="neon"] .tm-lyrics p{ color:rgba(237,235,245,.62); }
+[data-preset="neon"] .tm-lyrics p.cur{ color:var(--accent-2); }
+.tm-progress{ background:rgba(255,255,255,.12); }
+[data-preset="neon"] .tm-src{ background:rgba(255,255,255,.1); color:#F0A0B0; }
+/* 黑胶唱机变体 */
+.t-music.v-vinyl .tm-cover{
+  border-radius:50%;
+  background:
+    radial-gradient(circle at 50% 50%, #0B0B12 0 12%, #17171F 12% 14%, #0E0E14 14% 100%),
+    repeating-radial-gradient(circle at 50% 50%, rgba(255,255,255,.05) 0 1px, transparent 1px 4px);
+  box-shadow:0 6px 16px -4px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.12);
+}
+.t-music.v-vinyl .tm-cover::after{
+  background:radial-gradient(circle at 50% 50%, #C084FC 0 18%, transparent 19%);
+  border-radius:50%;
+}
+.t-music.v-vinyl .tm-cover.playing{ animation: spin 6s linear infinite; }

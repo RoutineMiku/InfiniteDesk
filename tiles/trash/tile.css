@@ -1,0 +1,43 @@
+/* ============================================================
+   垃圾箱磁贴样式（js/tiles/trash/）
+   ============================================================ */
+
+/* 垃圾箱 */
+.t-trash, .t-archive{ display:flex; flex-direction:column; padding:13px; }
+.trash-list{ flex:1; overflow-y:auto; margin:0 -4px; padding:0 4px; display:flex; flex-direction:column; gap:3px; }
+.trash-item{ display:flex; align-items:center; gap:8px; padding:6px 7px; border-radius:10px; transition:background .14s; }
+.trash-item:hover{ background: rgba(255,255,255,.55); }
+[data-preset="neon"] .trash-item:hover{ background: rgba(255,255,255,.07); }
+.ti-ic{ width:26px; height:26px; border-radius:8px; flex:none; display:grid; place-items:center; background:rgba(23,21,40,.06); color:var(--ink-2); }
+.ti-ic .ic{ width:14px; height:14px; }
+.ti-ic.zip{ background:rgba(245,158,11,.14); color:#D97706; }
+.ti-ic.audio{ background:rgba(236,72,153,.13); color:#DB2777; }
+.ti-ic.video{ background:rgba(14,165,233,.13); color:#0284C7; }
+.ti-ic.img{ background:rgba(16,185,129,.13); color:#059669; }
+.ti-meta{ flex:1; min-width:0; }
+.ti-meta b{ display:block; font-size:11px; font-weight:550; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ti-meta small{ display:block; font-size:9.5px; color:var(--ink-3); margin-top:1px; }
+.ti-btn{ width:24px; height:24px; border-radius:7px; display:grid; place-items:center; color:var(--ink-3); opacity:0; transition:opacity .15s, background .15s; flex:none; }
+.ti-btn .ic{ width:13px; height:13px; }
+.trash-item:hover .ti-btn{ opacity:1; }
+.ti-btn:hover{ background:var(--accent-soft); color:var(--accent); }
+.ret-seg{ display:inline-flex; background:rgba(23,21,40,.06); border-radius:9px; padding:2px; gap:1px; }
+.ret-seg button{ font-size:9.5px; font-weight:600; padding:3px 7px; border-radius:7px; color:var(--ink-3); transition:all .15s; }
+.ret-seg button:hover{ color:var(--ink-2); }
+.ret-seg button.on{ background:#fff; color:var(--accent); box-shadow:0 2px 6px -2px rgba(28,18,72,.28); }
+[data-preset="neon"] .ret-seg{ background:rgba(255,255,255,.08); }
+[data-preset="neon"] .ret-seg button.on{ background:rgba(255,255,255,.16); }
+/* 暗色主题细节修正 */
+[data-preset="neon"] .ti-ic{ background:rgba(255,255,255,.08); color:var(--ink-2); }
+[data-preset="neon"] .ret-seg button.on,
+[data-preset="neon"] .seg button.on{ background:rgba(255,255,255,.2); color:#F2EEFF; box-shadow:none; }
+[data-preset="neon"] .ti-btn:hover{ background:rgba(255,255,255,.14); color:#fff; }
+.tile.v-neon .ret-seg,
+.tile.v-neon .seg{ background:rgba(255,255,255,.08); }
+.tile.v-neon .ret-seg button.on,
+.tile.v-neon .seg button.on{ background:rgba(255,255,255,.2); color:#F2EEFF; }
+.tile.v-neon .trash-item:hover{ background:rgba(255,255,255,.06); }
+.tile.v-neon .ti-ic{ background:rgba(255,255,255,.08); color:var(--ink-2); }
+/* 占用进程标记 */
+.ti-lock{ display:inline-flex; align-items:center; gap:2px; color:#D97706; font-size:9px; font-weight:600; }
+.ti-lock .ic{ width:9px; height:9px; }

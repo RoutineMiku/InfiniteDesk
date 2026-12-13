@@ -1,0 +1,18 @@
+/* ============================================================
+   快捷开关磁贴样式（js/tiles/quick/）
+   ============================================================ */
+
+.t-quick{ display:flex; flex-direction:column; padding:10px 12px 11px; }
+.qgrid{ display:grid; gap:5px; margin-top:7px; flex:1; min-height:0; }
+.qgrid.qn-4{ grid-template-columns:repeat(4,1fr); }
+.qgrid.qn-6{ grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(2,1fr); }
+.qgrid.qn-9{ grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr); }
+.qt.busy{ opacity:.5; pointer-events:none; }
+.qt:hover{ background:rgba(255,255,255,.45); }
+.qt-ic{ width:26px; height:26px; border-radius:50%; display:grid; place-items:center; background:rgba(23,21,40,.07); color:var(--ink-3); transition:background .16s, color .16s; }
+.qt-ic .ic{ width:13px; height:13px; }
+.qt-n{ font-size:8px; color:var(--ink-3); white-space:nowrap; }
+.qt.on .qt-ic{ background:var(--accent); color:#fff; box-shadow:0 4px 10px -4px rgba(108,92,231,.9); }
+.qt.on .qt-n{ color:var(--ink); font-weight:600; }
+[data-preset="neon"] .fm-card-ic, [data-preset="neon"] .qt-ic{ background:rgba(255,255,255,.08); }
+[data-preset="neon"] .qt:hover{ background:rgba(255,255,255,.07); }

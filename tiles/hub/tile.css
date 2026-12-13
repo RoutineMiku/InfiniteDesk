@@ -1,0 +1,18 @@
+/* ============================================================
+   聚合面板磁贴样式（js/tiles/hub/）
+   ============================================================ */
+
+.hub-grid{ display:grid; grid-template-columns:1fr 1fr; gap:5px; margin-top:8px; flex:1; min-height:0; }
+.hub-cell{ display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:1px; padding:6px 8px; border-radius:10px; background:rgba(255,255,255,.42); text-align:left; min-width:0; }
+.hub-cell:hover{ background:rgba(255,255,255,.7); }
+.hub-ic{ width:20px; height:20px; border-radius:6px; display:grid; place-items:center; color:#fff; margin-bottom:1px; }
+.hub-ic .ic{ width:11px; height:11px; }
+.hc-trash{ background:linear-gradient(150deg,#A5B4FC,#4F46E5); }
+.hc-file{ background:linear-gradient(150deg,#7C9CFF,#5B7BF0); }
+.hc-note{ background:linear-gradient(150deg,#FDE68A,#F59E0B); }
+.hc-zip{ background:linear-gradient(150deg,#C4A6FF,#7C3AED); }
+.hub-cell b{ font-size:13px; line-height:1.1; max-width:100%; }
+.hub-cell b.hub-text{ font-size:9px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.hub-cell small{ font-size:8px; color:var(--ink-3); }
+[data-preset="neon"] .hub-cell{ background:rgba(255,255,255,.06); }
+[data-preset="neon"] .hub-cell:hover{ background:rgba(255,255,255,.1); }

@@ -1,0 +1,18 @@
+{
+  "id": "quick-links",
+  "name": "常用链接",
+  "title": "常用链接",
+  "desc": "四个随手可点的入口",
+  "author": "RoutineMiku",
+  "version": "1.0.0",
+  "icon": "link",
+  "color": "#6C5CE7",
+  "w": 2,
+  "h": 2,
+  "items": [
+    { "label": "项目主页", "icon": "folder", "path": "D://Projects" },
+    { "label": "RoutineMiku", "icon": "globe", "url": "https://github.com/RoutineMiku" },
+    { "label": "记事本", "icon": "note", "app": "notepad.exe" },
+    { "label": "下载目录", "icon": "download", "path": "C://Users//Public//Downloads" }
+  ]
+}

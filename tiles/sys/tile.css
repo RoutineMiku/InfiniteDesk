@@ -1,0 +1,15 @@
+/* ============================================================
+   系统监控磁贴样式（js/tiles/sys/）
+   ============================================================ */
+
+/* --- 系统监控 --- */
+.t-sys{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:10px; }
+.ring-wrap{ position:relative; width:54px; height:54px; }
+.ring-wrap svg{ transform: rotate(-90deg); }
+.ring-wrap .ring-bg{ stroke: rgba(23,21,40,.09); }
+.ring-wrap .ring-fg{ stroke: var(--accent); stroke-linecap:round; transition: stroke-dashoffset .6s; }
+.ring-txt{ position:absolute; inset:0; display:grid; place-items:center; font-size:12px; font-weight:650; }
+.sys-sub{ font-size:10px; color:var(--ink-3); letter-spacing:.2px; white-space:nowrap; }
+.sys-sub b{ color:var(--ink-2); font-weight:600; }
+[data-preset="neon"] .ring-wrap .ring-bg{ stroke:rgba(255,255,255,.12); }
+.tile.v-neon .ring-wrap .ring-bg{ stroke:rgba(255,255,255,.14); }

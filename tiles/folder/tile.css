@@ -1,0 +1,52 @@
+/* ============================================================
+   文件夹磁贴样式（js/tiles/folder/）
+   ============================================================ */
+
+/* --- 文件夹磁贴 --- */
+.t-folder{ display:flex; align-items:center; gap:12px; padding:12px 14px; }
+.tf-icon{
+  width:44px; height:44px; border-radius:13px; flex:none; display:grid; place-items:center;
+  background: linear-gradient(150deg,#7C9CFF,#5B7BF0); color:#fff;
+  box-shadow:0 8px 18px -6px rgba(70,100,230,.6);
+}
+.tf-icon .ic{ width:22px; height:22px; stroke-width:1.5; }
+.tf-meta{ min-width:0; }
+.tf-name{ font-size:13px; font-weight:650; }
+.tf-sub{ font-size:11px; color:var(--ink-3); margin-top:1px; }
+.tf-pile{ display:flex; margin-left:auto; }
+.tf-pile span{
+  width:16px; height:22px; border-radius:4px; margin-left:-5px;
+  border:1.5px solid rgba(255,255,255,.8);
+  background: linear-gradient(160deg,#C7D2FE,#818CF8);
+  box-shadow:0 2px 6px rgba(60,70,160,.25);
+}
+.tf-pile span:nth-child(2){ background: linear-gradient(160deg,#FBCFE8,#F472B6); }
+.tf-pile span:nth-child(3){ background: linear-gradient(160deg,#BBF7D0,#34D399); }
+/* 文件夹磁贴视图 */
+.folder-list{ display:flex; flex-direction:column; gap:2px; margin-top:5px; overflow:hidden; flex:1; }
+.fl-row{ display:flex; align-items:center; gap:6px; font-size:10px; color:var(--ink-2); line-height:1.5; }
+.fl-row .ic{ width:11px; height:11px; color:var(--ink-3); flex:none; }
+.fl-row span{ flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.folder-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:5px; margin-top:6px; flex:1; overflow:hidden; }
+.fg-item{ border-radius:8px; background:rgba(255,255,255,.5); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:8px; color:var(--ink-3); overflow:hidden; padding:4px 2px; }
+.fg-item .ic{ width:14px; height:14px; color:var(--accent); opacity:.8; }
+.fg-item span{ max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+[data-preset="neon"] .fg-item{ background:rgba(255,255,255,.06); }
+/* ============================================================
+   文件夹视图 / 强制结束占用 / 音源输入 / 法律信息
+   ============================================================ */
+.t-folder{ flex-wrap:wrap; }
+.t-folder.v-list, .t-folder.v-grid{ flex-direction:column; align-items:stretch; gap:7px; }
+.tf-top{ display:flex; align-items:center; gap:12px; min-width:0; width:100%; }
+.tf-top .tf-meta{ flex:1; min-width:0; }
+.tf-top .tf-pile{ margin-left:auto; flex:none; }
+.t-folder.v-list .tf-icon, .t-folder.v-grid .tf-icon{ width:34px; height:34px; border-radius:10px; }
+.t-folder.v-list .tf-icon .ic, .t-folder.v-grid .tf-icon .ic{ width:17px; height:17px; }
+.t-folder.v-list .tf-name, .t-folder.v-grid .tf-name{ font-size:12px; }
+.fl-row small{ color:var(--ink-3); font-size:9px; flex:none; }
+/* 演示数据角标：初始那几条只有名字没有内容，标出来免得以为能下载 */
+.demo-tag{
+  font-style:normal; font-size:8px; line-height:1.4; padding:0 4px; border-radius:4px; flex:none;
+  background:rgba(140,120,220,.14); color:var(--accent); border:1px solid rgba(140,120,220,.22);
+}
+.fg-item .demo-tag{ font-size:7px; padding:0 3px; }

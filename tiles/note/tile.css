@@ -1,0 +1,42 @@
+/* ============================================================
+   便签磁贴样式（js/tiles/note/）
+   ------------------------------------------------------------
+   v1.0.7：便签从「一整块文本」改成「多条便签」——
+   每条一行，可点开编辑、可删除，底部一个 + 新建。
+   ============================================================ */
+
+/* --- 便签 --- */
+.t-note{ display:flex; flex-direction:column; gap:6px; }
+.t-note .tile-label{ color:#B07B12; }
+.note-body{ font-size:11.5px; line-height:1.55; color:var(--ink-2); outline:none; cursor:text; }
+.note-body:focus{ background:rgba(255,255,255,.4); border-radius:6px; padding:2px 4px; margin:-2px -4px; }
+.note-body s{ color:var(--ink-3); }
+.note-check{ display:flex; align-items:center; gap:5px; font-size:10.5px; color:var(--ink-3); margin-top:auto; }
+.note-check .ic{ width:11px; height:11px; color:#12A05C; }
+.tile.v-neon .note-body{ color:var(--ink-2); }
+.note-body.ns-sm{ font-size:10px; }
+.note-body.ns-lg{ font-size:13px; }
+
+/* --- v1.0.7：多条便签 --- */
+.note-body{ display:flex; flex-direction:column; gap:4px; overflow:auto; min-height:0; }
+.note-row{ display:flex; align-items:flex-start; gap:6px; padding:2px 0; }
+.note-dot{ width:5px; height:5px; border-radius:50%; background:var(--accent); flex:none; margin-top:6px; }
+.note-text{ flex:1; min-width:0; outline:none; cursor:text; word-break:break-word;
+  border-radius:5px; padding:1px 3px; margin:-1px -3px; }
+.note-text:hover{ background:rgba(255,255,255,.42); }
+.note-text:focus{ background:rgba(255,255,255,.7); box-shadow:0 0 0 1px rgba(108,92,231,.35); }
+.note-del{
+  flex:none; width:16px; height:16px; display:none; place-items:center; cursor:pointer;
+  border:0; background:transparent; color:var(--ink-3); border-radius:5px; padding:0;
+}
+.note-del .ic{ width:10px; height:10px; }
+.note-row:hover .note-del{ display:grid; }
+.note-del:hover{ background:rgba(229,45,45,.12); color:#D33; }
+.note-empty{ color:var(--ink-3); font-size:11px; padding:4px 0; }
+.note-foot{ display:flex; align-items:center; gap:8px; margin-top:auto; }
+.note-add{
+  width:20px; height:20px; display:grid; place-items:center; cursor:pointer; border:0;
+  border-radius:6px; background:rgba(108,92,231,.12); color:var(--accent); padding:0; flex:none;
+}
+.note-add .ic{ width:11px; height:11px; }
+.note-add:hover{ background:rgba(108,92,231,.22); }

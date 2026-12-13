@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0.08" y1="0" x2="0.92" y2="1">
+      <stop offset="0" stop-color="#4B39D6"/>
+      <stop offset="0.5" stop-color="#6730E8"/>
+      <stop offset="1" stop-color="#9A24DC"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="0.2" cy="0.12" r="0.62">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="0.88" cy="0.96" r="0.58">
+      <stop offset="0" stop-color="#F5B8FF" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#F5B8FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#EFE9FF"/>
+    </linearGradient>
+    <filter id="markShadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#1A0A45" flood-opacity="0.36"/>
+    </filter>
+    <clipPath id="squircle">
+      <rect x="64" y="64" width="896" height="896" rx="216"/>
+    </clipPath>
+  </defs>
+
+  <rect x="64" y="64" width="896" height="896" rx="216" fill="url(#bg)"/>
+
+  <g clip-path="url(#squircle)">
+    <rect x="64" y="64" width="896" height="896" fill="url(#glowA)"/>
+    <rect x="64" y="64" width="896" height="896" fill="url(#glowB)"/>
+    <path d="M64 640 L960 300 L960 400 L64 740 Z" fill="#FFFFFF" opacity="0.035"/>
+    <rect x="64" y="64" width="896" height="896" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="3"/>
+  </g>
+
+  <g transform="translate(512 512) scale(31.5) translate(-12 -12)" filter="url(#markShadow)">
+    <path d="M12 12c-2-2.67-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.33 6-4Zm0 0c2 2.67 4 4 6 4a4 4 0 0 0 0-8c-2 0-4 1.33-6 4Z"
+          fill="none" stroke="url(#ink)" stroke-width="2.45" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

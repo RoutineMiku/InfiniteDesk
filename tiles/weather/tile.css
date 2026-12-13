@@ -1,0 +1,40 @@
+/* ============================================================
+   时钟天气磁贴样式（js/tiles/weather/）
+   ============================================================ */
+
+/* --- 时钟天气磁贴 --- */
+.t-weather{ display:flex; flex-direction:column; justify-content:space-between; }
+.tw-top{ display:flex; align-items:flex-start; justify-content:space-between; }
+.tw-city{ font-size:12px; font-weight:650; color:var(--ink-2); display:flex; align-items:center; gap:4px; }
+.tw-city .ic{ width:12px; height:12px; }
+/* 取不到真实数据时明确标注，不再拿编造的数值冒充实时天气 */
+.tw-off{ font-size:9px; font-weight:600; color:#B45309; background:rgba(245,165,36,.16);
+  border-radius:5px; padding:1px 5px; letter-spacing:.2px; }
+[data-preset="neon"] .tw-off{ color:#F5C77E; background:rgba(245,165,36,.18); }
+.tw-time{ font-size:34px; font-weight:250; letter-spacing:-1.2px; line-height:1.05; font-variant-numeric: tabular-nums; margin-top:2px; }
+.tw-date{ font-size:11.5px; color:var(--ink-3); margin-top:1px; }
+.tw-temp{ text-align:right; }
+.tw-temp b{ font-size:38px; font-weight:250; letter-spacing:-2px; line-height:1; display:block; }
+.tw-temp span{ font-size:10.5px; color:var(--ink-3); white-space:nowrap; }
+.tw-sun{ position:absolute; right:14px; top:44px; width:26px; height:26px; color:#F5A524; opacity:.9; }
+.tw-sun .ic{ width:26px; height:26px; stroke-width:1.4; }
+.tw-hours{
+  display:flex; justify-content:space-between; align-items:center;
+  padding:8px 8px 7px; border-radius:14px;
+  background: rgba(255,255,255,.34); border:1px solid rgba(255,255,255,.45);
+}
+.tw-hours > div{ text-align:center; flex:1; }
+.tw-hours em{ display:block; font-style:normal; font-size:9px; color:var(--ink-3); }
+.tw-hours .ic{ width:13px; height:13px; color:#F5A524; margin:3px 0 2px; }
+.tw-hours b{ display:block; font-size:10.5px; font-weight:600; }
+.tw-foot{ display:flex; gap:6px; }
+.tw-day{
+  flex:1; background: rgba(255,255,255,.42); border:1px solid rgba(255,255,255,.5);
+  border-radius:12px; padding:6px 6px 5px; text-align:center;
+}
+.tw-day em{ display:block; font-style:normal; font-size:10px; color:var(--ink-3); }
+.tw-day b{ display:block; font-size:12px; font-weight:600; margin-top:1px; }
+[data-preset="neon"] .tw-hours{ background:rgba(255,255,255,.06); border-color:rgba(255,255,255,.08); }
+[data-preset="neon"] .tw-day{ background:rgba(255,255,255,.06); border-color:rgba(255,255,255,.08); }
+.tile.v-neon .tw-hours{ background:rgba(255,255,255,.06); border-color:rgba(255,255,255,.08); }
+.tile.v-neon .tw-day{ background:rgba(255,255,255,.05); border-color:rgba(255,255,255,.08); }

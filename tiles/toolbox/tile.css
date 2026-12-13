@@ -1,0 +1,27 @@
+/* ============================================================
+   实用工具箱磁贴样式（js/tiles/toolbox/）
+   ============================================================ */
+
+/* ============================================================
+   实用工具箱磁贴 + 工具箱窗口
+   ============================================================ */
+.tbgrid{ display:grid; gap:5px; margin-top:8px; flex:1; min-height:0; }
+.tbgrid.tn-4{ grid-template-columns:repeat(4,1fr); }
+.tbgrid.tn-6{ grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(2,1fr); }
+.tbt{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+  padding:5px 2px; border-radius:10px; }
+.tbt:hover{ background:rgba(255,255,255,.5); }
+.tbt-ic{ width:26px; height:26px; border-radius:8px; display:grid; place-items:center;
+  background:linear-gradient(150deg, rgba(108,92,231,.18), rgba(108,92,231,.08)); color:var(--accent); }
+.tbt-ic .ic{ width:13px; height:13px; }
+.tbt-n{ font-size:8px; color:var(--ink-3); white-space:nowrap; }
+.tbtn{ padding:6px 13px; border-radius:9px; font-size:11.5px; font-weight:600;
+  background:var(--accent); color:#fff; box-shadow:0 6px 14px -8px rgba(108,92,231,.9); }
+.tbtn:hover{ filter:brightness(1.06); }
+.tbtn.ghost{ background:rgba(23,21,40,.055); color:var(--ink-2); box-shadow:none; }
+.tbtn.ghost:hover{ background:rgba(23,21,40,.09); }
+.tbtn.sm{ padding:4px 10px; font-size:11px; }
+.tbtn[disabled]{ opacity:.45; pointer-events:none; }
+.ws-empty .tbtn{ margin-top:6px; }
+[data-preset="neon"] .tbtn.ghost{ background:rgba(255,255,255,.09); color:#E7E1FA; }
+[data-preset="neon"] .tbt:hover{ background:rgba(255,255,255,.08); }

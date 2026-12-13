@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>weather probe</title>
+<style>
+  body{font:13px/1.7 "Segoe UI","Microsoft YaHei",sans-serif;margin:24px;color:#171528;background:#fafaff}
+  iframe{position:fixed;left:-3000px;top:0;width:1440px;height:900px;border:0}
+</style>
+</head>
+<body>
+<div id="summary">PENDING</div>
+<pre id="detail"></pre>
+<iframe id="fr" src="../index.html?seed=1&static=1"></iframe>
+<script>
+/* 取真天气：走渲染进程里真实的 Weather 模块（真实 fetch、真实接口）。 */
+let done = false;
+function finish(text, detail) {
+  if (done) return;
+  done = true;
+  document.getElementById('summary').textContent = text;
+  document.getElementById('detail').textContent = detail || '';
+}
+async function run() {
+  const w = document.getElementById('fr').contentWindow;
+  for (let i = 0; i < 60; i++) {
+    if (w.Weather && typeof w.Weather.refresh === 'function') break;
+    await new Promise(r => setTimeout(r, 200));
+  }
+  if (!w.Weather) { finish('NO-WEATHER-MODULE'); return; }
+  let st = null;
+  try {
+    st = await w.Weather.refresh();
+  } catch (e) {
+    finish('REFRESH-THROW ' + (e && e.message || e)); return;
+  }
+  const s = st || w.Weather.state;
+  finish(
+    (s.source === 'live' || s.source === 'manual' ? 'WEATHER-OK' : 'WEATHER-OFFLINE') +
+    ' source=' + s.source +
+    ' city=' + (s.city || '-') +
+    ' temp=' + (s.temp == null ? '-' : s.temp) +
+    ' code=' + (s.code == null ? '-' : s.code) +
+    ' hourly=' + (s.hourly || []).length +
+    ' daily=' + (s.daily || []).length +
+    ' err=' + (s.error || '-'),
+    JSON.stringify({ city: s.city, lat: s.lat, lon: s.lon, temp: s.temp, feels: s.feels, code: s.code,
+      hourly: s.hourly, daily: s.daily, source: s.source, error: s.error, updatedAt: s.updatedAt }, null, 1)
+  );
+}
+setTimeout(run, 1500);
+</script>
+</body>
+</html>
