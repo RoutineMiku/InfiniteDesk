@@ -181,18 +181,67 @@ public class IDDesk {
   public static bool AtDeskLevel(IntPtr target, IntPtr desk) {
     if (target == IntPtr.Zero || desk == IntPtr.Zero) return false;
     if (!IsWindow(target) || IsIconic(target) || !IsWindowVisible(target)) return false;
-    bool passed = false, bad = false;
+    bool passed = false, reachedDesk = false, bad = false;
     EnumWindows(delegate(IntPtr h, IntPtr l) {
       if (!passed) {
         if (h == target) passed = true;
         return true;
       }
-      if (h == desk) return false;          // 一路走到桌面，中间没有可见窗口
+      if (h == desk) { reachedDesk = true; return false; }   // 一路走到桌面，中间没有可见窗口
       if (IsWindowVisible(h) && !IsShellHelper(h)) bad = true;
       return true;
     }, IntPtr.Zero);
-    if (!passed) return false;
+    /* ★ v1.0.13：必须真的从目标一路走到桌面才算「贴在桌面上」。
+       Win+D / 右下角「显示桌面」不会最小化磁贴层（它是 TOOLWINDOW），
+       而是把 Progman 提到最前 —— 磁贴层于是被压到桌面「下面」，
+       枚举到目标之后永远碰不到桌面。旧判据只检查「中间有没有别的窗口」，
+       碰不到桌面也返回 true，watch 于是认为一切正常，磁贴就一直是隐形的。
+       实测：Win+D 后 zRel（目标索引 − 桌面索引）从 -1 变成 +1，
+       窗口 visible 且非 iconic，只有这个判据能发现。 */
+    if (!passed || !reachedDesk) return false;
     return !bad;
+  }
+
+  /* 现在是不是「显示桌面」状态：桌面窗口之上除了磁贴层自己，没有任何真正的程序窗口。
+     Win+D 之后 Progman 被提到最前，此时 SetWindowPos 根本压不回磁贴层
+     （实测 rc=true 但 Z 序纹丝不动），只有临时置顶（HWND_TOPMOST）能露出来。
+     判定时必须忽略系统自带的噪音窗口：缩略图助手（1×1）、DWM 监听窗、
+     输入法线程窗口 —— 它们永远在最顶层，但不代表「桌面上有程序」。 */
+  public static bool IsNoise(IntPtr h) {
+    string c = ClassOf(h);
+    if (c == "ThumbnailDeviceHelperWnd" || c == "DummyDWMListenerWindow" ||
+        c == "Winit Thread Event Target") return true;
+    RECT r; GetWindowRect(h, out r);
+    return ((r.Right - r.Left) <= 8 || (r.Bottom - r.Top) <= 8);
+  }
+
+  public static bool DesktopShown(IntPtr desk, IntPtr self) {
+    if (desk == IntPtr.Zero) return false;
+    bool found = false;
+    EnumWindows(delegate(IntPtr h, IntPtr l) {
+      if (h == self) return true;
+      if (h == desk) { found = true; return false; }
+      if (!IsWindowVisible(h) || IsIconic(h) || IsShellHelper(h) || IsNoise(h)) return true;
+      return false;   // 桌面之上还有真正的程序窗口 → 不是「显示桌面」
+    }, IntPtr.Zero);
+    return found;
+  }
+
+  /* 磁贴层是不是被压到了桌面「下面」（Win+D 的典型症状：zRel 从 -1 变 +1） */
+  public static bool BelowDesk(IntPtr target, IntPtr desk) {
+    int ti = -1, di = -1, i = 0;
+    EnumWindows(delegate(IntPtr h, IntPtr l) {
+      if (h == target) ti = i;
+      if (h == desk) di = i;
+      i++; return true;
+    }, IntPtr.Zero);
+    return (ti >= 0 && di >= 0 && ti > di);
+  }
+
+  public static void SetTopMost(IntPtr h, bool on) {
+    IntPtr after = on ? new IntPtr(-1) : new IntPtr(-2);   // HWND_TOPMOST / HWND_NOTOPMOST
+    SetWindowPos(h, after, 0, 0, 0, 0,
+      (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW));
   }
 
   /* 旧接口保留：AboveDesk 现在等价于 AtDeskLevel 的简化版（仅判断在桌面之上） */
@@ -413,8 +462,10 @@ function Invoke-WallParent($h) {
 function Invoke-Pin($h, $mode) {
   if (-not [IDDesk]::IsWindow($h)) { return Write-Json ([ordered]@{ ok = $false; error = 'no-window' }) }
 
-  # 「显示桌面」(Win+D) 会把磁贴层一起最小化，pin 时先还原
+  # 「显示桌面」(Win+D) 会把磁贴层压到桌面下面，pin 时先还原
   if ([IDDesk]::IsIconic($h)) { [void][IDDesk]::ShowWindow($h, 9) }  # SW_RESTORE
+  # 之前为了躲「显示桌面」临时置顶过的话，pin 一律撤掉置顶，回到桌面正上方
+  [IDDesk]::SetTopMost($h, $false)
 
   $desk = [IDDesk]::DeskHost($mode)
   if ($desk -eq [IntPtr]::Zero) { return Write-Json ([ordered]@{ ok = $false; error = 'no-desktop' }) }
@@ -462,6 +513,8 @@ function Invoke-Pin($h, $mode) {
 function Invoke-Unpin($h) {
   if (-not [IDDesk]::IsWindow($h)) { return Write-Json ([ordered]@{ ok = $false; error = 'no-window' }) }
   $st = Get-State
+  # 万一还挂着「显示桌面」期间的临时置顶，先撤掉
+  [IDDesk]::SetTopMost($h, $false)
 
   # 兜底：如果这个窗口被挂进过 Progman（WS_CHILD），必须先脱离父窗口，
   # 否则 unpin 之后它还是 Progman 的子窗口 —— 主进程 destroy 之前那段时间
@@ -537,25 +590,44 @@ switch ($Action) {
   'watch' {
     if ($Hwnd -eq 0) { Write-Json ([ordered]@{ ok = $false; error = 'need-hwnd' }); break }
     $h = [IntPtr]$Hwnd
+    $topmost = $false
     while ($true) {
       # 整轮包 try/catch：脚本是 $ErrorActionPreference='Stop'，
       # 任何一条 cmdlet 抛错都会让脚本直接退出，而 watch 一旦退出
       # 主进程并不会自动重启它 —— 磁贴层之后就再也挂不回来了。
       try {
         if (-not [IDDesk]::IsWindow($h)) { Write-Json ([ordered]@{ ev = 'closed' }); break }
-        # 被最小化 / 隐藏（Win+D、「显示桌面」按钮）立即还原，不等 Z 序判定
+        # 被最小化 / 隐藏立即还原，不等 Z 序判定
         if ([IDDesk]::IsIconic($h) -or -not [IDDesk]::IsWindowVisible($h)) {
+          if ($topmost) { [IDDesk]::SetTopMost($h, $false); $topmost = $false }
           [void](Invoke-Pin $h $HostMode)
           Write-Json ([ordered]@{ ev = 'restore'; iconic = [bool][IDDesk]::IsIconic($h) })
-          Start-Sleep -Milliseconds 200
+          Start-Sleep -Milliseconds 120
           continue
         }
         $desk = [IDDesk]::DeskHost($HostMode)
-        $above = ($desk -ne [IntPtr]::Zero) -and [IDDesk]::AtDeskLevel($h, $desk)
-        if (-not $above) {
-          [void](Invoke-Pin $h $HostMode)
-          Write-Json ([ordered]@{ ev = 'repin'; desk = $desk.ToInt64() })
-          Start-Sleep -Milliseconds 400
+        if ($topmost) {
+          # 已经为了躲「显示桌面」置顶着：等桌面状态结束再撤（否则会来回抖）
+          if ($desk -eq [IntPtr]::Zero -or -not [IDDesk]::DesktopShown($desk, $h)) {
+            [IDDesk]::SetTopMost($h, $false); $topmost = $false
+            [void](Invoke-Pin $h $HostMode)
+            Write-Json ([ordered]@{ ev = 'untop' })
+          }
+        } else {
+          $atDesk = ($desk -ne [IntPtr]::Zero) -and [IDDesk]::AtDeskLevel($h, $desk)
+          if (-not $atDesk) {
+            if ($desk -ne [IntPtr]::Zero -and [IDDesk]::BelowDesk($h, $desk)) {
+              # ★ Win+D / 右下角「显示桌面」：桌面被提到最前，磁贴层被压到桌面下面。
+              #   这个状态下 SetWindowPos / BringWindowToTop 全部无效（实测 rc=true、Z 序不变），
+              #   只有 HWND_TOPMOST 能让磁贴重新露出来；等桌面状态结束再撤掉置顶。
+              [IDDesk]::SetTopMost($h, $true); $topmost = $true
+              Write-Json ([ordered]@{ ev = 'topmost'; desk = $desk.ToInt64() })
+            } else {
+              [void](Invoke-Pin $h $HostMode)
+              Write-Json ([ordered]@{ ev = 'repin'; desk = $desk.ToInt64() })
+              Start-Sleep -Milliseconds 150
+            }
+          }
         }
       } catch {
         # 单次迭代失败只记日志，不退出 watch

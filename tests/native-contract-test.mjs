@@ -149,7 +149,7 @@ t('shell: Windows 任务栏材质只有一个入口（shell 分区）', () => {
   const stillHasDock = /data-set="dockStyle"/.test(dockSec) || /data-dock-alpha/.test(dockSec);
   if (!hasShellEntry) return 'shell 分区里没有任务栏材质入口';
   if (stillHasDock) return '图标与右键分区还留着 Dock 材质 / 透明度：和 shell 分区共用同一批键，会互相覆盖';
-  return /Native\.applyTaskbar\(\)/.test(panelsJs) ? true : 'shell 分区的任务栏材质没有下发到系统';
+  return /Native\.applyTaskbar\([^)]*\)/.test(panelsJs) ? true : 'shell 分区的任务栏材质没有下发到系统';
 });
 t('shell: 桌面图标大小会检查写入结果', () => {
   const block = (panelsJs.match(/if \(k === 'iconSize'\) \{([\s\S]*?)\n        \}/) || ['', ''])[0];
@@ -628,9 +628,11 @@ t('文案: 关于页不再出现「付费软件」与「不联网」', () => {
   if (/仅天气磁贴联网/.test(indexHtml)) return 'index.html 还有「仅天气磁贴联网」';
   return true;
 });
-t('任务栏: 文案诚实 + TranslucentTB 入口', () => {
-  if (!/id="tbTtbBtn"/.test(indexHtml)) return 'index.html 没有 tbTtbBtn';
-  if (!/translucenttb\.dev/.test(panelsJs)) return 'panels.js 没有处理 tbTtbBtn';
+t('任务栏: SlimTB 内置化，无对外下载入口', () => {
+  if (!/完全无压暗的透明 · 已内置/.test(indexHtml)) return 'index.html 没有标注 SlimTB 已内置';
+  if (!/SlimTB 组件已随软件一起分发/.test(indexHtml)) return 'index.html 没有内置说明';
+  if (/id="tbTtbBtn"/.test(indexHtml)) return 'index.html 还留着 TranslucentTB 下载按钮';
+  if (/translucenttb\.dev/.test(panelsJs)) return 'panels.js 还有 translucenttb.dev 外链';
   return true;
 });
 

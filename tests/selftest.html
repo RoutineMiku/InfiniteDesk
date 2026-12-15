@@ -498,6 +498,42 @@ function start() {
       return ok;
     });
 
+    /* ---- v1.0.13 小组件：磁贴的第二种归属（与桌面层互斥） ---- */
+    t('widget: 宿主模块与 toggleWidget 存在', () =>
+      !!w.Widget && typeof w.Widget.syncAuto === 'function' &&
+      typeof w.TileMenu.toggleWidget === 'function');
+    t('widget: 加入小组件后 widget=true 且 desk=false（互斥）', () => {
+      const t0 = { id: 'wdtest', type: 'note', col: 0, row: 0, w: 1, h: 1, desk: true };
+      w.Store.state.tiles.push(t0);
+      w.TileMenu.toggleWidget(t0);
+      const ok = t0.widget === true && t0.desk === false;
+      w.Store.state.tiles = w.Store.state.tiles.filter(x => x.id !== 'wdtest');
+      w.Store.save();
+      return ok;
+    });
+    t('widget: 改回桌面后 widget=false（互斥）', () => {
+      const t0 = { id: 'wdtest2', type: 'note', col: 0, row: 0, w: 1, h: 1, widget: true };
+      w.Store.state.tiles.push(t0);
+      w.TileMenu.toggleDesk(t0);
+      const ok = t0.desk === true && t0.widget === false;
+      w.Store.state.tiles = w.Store.state.tiles.filter(x => x.id !== 'wdtest2');
+      w.Store.save();
+      return ok;
+    });
+    t('widget: 磁贴菜单底部有「加入小组件」入口', () => {
+      const t0 = w.Store.state.tiles[0];
+      if (!t0) return false;
+      w.TileMenu.cur = t0;
+      w.TileMenu.quick = false;
+      w.TileMenu.render();
+      const ok = !!w.document.querySelector('#tilepop [data-tp="widget"]');
+      w.TileMenu.close();
+      return ok;
+    });
+    t('native: 任务栏「全透明」接到 clearrun 裁剪', () =>
+      typeof w.Native.syncTaskbarClear === 'function' &&
+      w.Native.tbStyle('full') === 'full');
+
     /* ---- v1.0.3 回归：<html> 属性污染 / 分段串线 / 桌面磁贴定位 ----
        根因：documentElement.dataset.* 会把属性挂到 <html> 上，
        而 closest('[data-x]') 会一路向上找到 <html>，于是
@@ -563,11 +599,11 @@ function start() {
       w.Store.save();
       return ok;
     });
-    t('ui: 设置里有使用模式切换（引导文案兑现）', () => {
-      const sec = d.querySelector('#settings div[data-sec="tiles"]');
-      const seg = sec && sec.querySelector('button[data-mode]');
-      const both = d.querySelectorAll('#settings button[data-mode]');
-      return !!(seg && both.length >= 2);
+    t('ui: 经典模式已删除，只剩桌面磁贴模式（v1.0.15）', () => {
+      /* 使用模式改成桌面磁贴单一形态：不再有经典模式(inapp)按钮。
+         引导与设置里都不该出现 data-mode="inapp"。 */
+      const inapp = d.querySelectorAll('[data-mode="inapp"], button[data-mode="inapp"]');
+      return inapp.length === 0;
     });
     t('surface: 桌面层不再重复渲染视频壁纸', () => {
       /* css/app.css 里 surface-mode + video-wall 必须把壁纸层藏掉 */

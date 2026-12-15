@@ -135,7 +135,7 @@ const checks = [
   ['main: batch 逐项过滤（非 every）', !/\.every\(/.test((code(main).match(/if \(action === 'batch'\) \{([\s\S]*?)\n  \}/) || ['', ''])[1])],
   ['native: 窗口合并兼容 Win10 旧键', /TaskbarMn=\$\{2 - VALUE/.test(native)],
   ['native: resetSystem 先停 watch', /resetSystem\(\)\s*\{([\s\S]*?)stopTaskbarWatch/.test(native)],
-  ['index: 设置里有使用模式切换', /id="modeSeg"/.test(index)],
+  ['index: 设置里已移除使用模式切换（单一桌面模式）', !/id="modeSeg"/.test(index)],
   // ---- v1.0.4 ----
   ['asar: 含 js/core/dialog.js', has('js/core/dialog.js')],
   ['dialog: 应用内 prompt/confirm 已实现', /prompt\s*\(/i.test(dialog) && /confirm\s*\(/i.test(dialog)],
@@ -150,12 +150,12 @@ const checks = [
   ['shell.ps1: 4 个新桌面图标键白名单', /HideFileExt/.test(shell) && /HideProtectedFiles/.test(shell) && /AutoArrangeIcons/.test(shell) && /HideDesktopIcons/.test(shell)],
   ['shell.ps1: transparencyoff 动作', /transparencyoff/.test(shell)],
   ['tilemenu: 单磁 fxLevel / fxEnter', /fxLevel/.test(tilemenu) && /fxEnter/.test(tilemenu)],
-  ['index: 同步到 Windows 系统分区', /id="swSyncWin"/.test(index) && /id="wpPath"/.test(index)],
+  ['index: 系统明暗分区（预设不再联动系统）', /data-look="winTheme"/.test(index) && /id="wpPath"/.test(index) && !/id="swSyncWin"/.test(index)],
 
   // ---- v1.0.5：磁贴上桌面三根因 ----
   ['asar: 含 js/core/winctl.js', has('js/core/winctl.js')],
   ['surface: 进入桌面层时移除 #desktop 的 hidden', /removeAttribute\('hidden'\)/.test(surface)],
-  ['registry: 桌面层恒用 #tiles（flow 只对控制面板）', /const layer = flow \? \$\('#wsTiles'\) : \$\('#tiles'\)/.test(registry)],
+  ['registry: 桌面层与小组件层恒用 #tiles（flow 只对控制面板）', /const layer = \(!isWidget && flow\) \? \$\('#wsTiles'\) : \$\('#tiles'\)/.test(registry) && /t\.widget === true/.test(registry)],
   ['desktop.ps1: AtDeskLevel 判据存在', /AtDeskLevel/.test(desktopPs) && /IsShellHelper/.test(desktopPs)],
   ['desktop.ps1: Invoke-Pin 先 ShowWindow 再 SetWindowPos', /SW_SHOWNOACTIVATE/.test(desktopPs)],
   ['desktop.ps1: watch 用 AtDeskLevel 判桌面级', /\$above = \(\$desk -ne \[IntPtr\]::Zero\) -and \[IDDesk\]::AtDeskLevel/.test(desktopPs)],
@@ -242,8 +242,8 @@ const checks = [
   ['index: 关于页隐私摘要与 PRIVACY 一致', /本地优先/.test(index) && !/不联网。/.test(index)],
 
   // ---- v1.0.7：第三批反馈的八条 ----
-  ['index: 版本号 1.0.12', /InfiniteDesk 1\.0\.12/.test(index)],
-  ['package: 版本号 1.0.12', pkg.version === '1.0.12'],
+  ['index: 版本号 1.0.15', /InfiniteDesk 1\.0\.15/.test(index)],
+  ['package: 版本号 1.0.15', pkg.version === '1.0.15'],
   // ① 排版：磁贴设置面板
   ['css: .tilepop 宽 360px（标签不再被压成竖排单字）', /\.tilepop\{[^}]*width:min\(360px/.test(css)],
   ['css: .tp-label 有 96px 下限 + .tp-row 可换行', /\.tp-label\{[^}]*min-width:96px/.test(css) && /\.tp-row\{[^}]*flex-wrap:wrap/.test(css)],
@@ -298,10 +298,15 @@ const checks = [
   ['lyrics: 在线查歌词走 lrclib.net', /lrclib\.net/.test(lyrics)],
   ['index: CSP 放行 lrclib.net', /lrclib\.net/.test(index)],
   ['app: nowAt 近似播放位置（title 来源时）', /nowAt/.test(app) && /\(Date\.now\(\) - this\.nowAt\)/.test(app)],
-  // ④ 任务栏：诚实文案 + TranslucentTB 入口
-  ['index: 任务栏文案不再承诺 100% 透明', /TranslucentTB/.test(index) && !/全透明直接透出壁纸/.test(index)],
-  ['index: 有 TranslucentTB 按钮', /id="tbTtbBtn"/.test(index)],
-  ['panels: tbTtbBtn 打开官方页', /tbTtbBtn/.test(panels) && /translucenttb\.dev/.test(panels)],
+  // ④ 任务栏：SlimTB 内置化，无对外下载入口
+  ['index: 全透明标注「已内置」', /完全无压暗的透明 · 已内置/.test(index)],
+  ['index: 不再有 TranslucentTB 下载按钮', !/id="tbTtbBtn"/.test(index) && !/获取 TranslucentTB/.test(index)],
+  ['index: 全透明说明指向内置 SlimTB', /SlimTB 组件已随软件一起分发/.test(index)],
+  ['panels: 无 translucenttb.dev 外链', !/translucenttb\.dev/.test(panels) && !/tbTtbBtn/.test(panels)],
+  ['native: syncTaskbarClear 支持 force（点按钮能重新注入）', /syncTaskbarClear\(force = false\)/.test(native) && /force: !!force/.test(native)],
+  ['native: 全透明档跳过材质 apply（注入不被 shell 重绘打断）', /const full = this\.tbStyle\(sh\.taskbar \|\| 'off'\) === 'full'/.test(native) && /if \(full\) \{[\s\S]{0,200}syncTaskbarClear\(force\)/.test(native)],
+  ['main: clearrun 传 force 给 startClearWatcher', /startClearWatcher\(opts\.force === true\)/.test(main)],
+  ['main: startClearWatcher force 绕过 slimActive 缓存', /function startClearWatcher\(force = false\)/.test(main) && /if \(slimActive && !force\) return true/.test(main)],
   // ⑤ 磁盘 / 常用目录
   ['system.ps1: disks 取 DriveType 2/3/4/5（含光驱）', /DriveType -in @\(2,3,4,5\)/.test(systemPs1)],
   ['system.ps1: disks 带 type 字段', /type\s*=\s*\[int\]/.test(systemPs1)],
@@ -314,7 +319,7 @@ const checks = [
   ['index: 设置侧栏不再写「仅天气磁贴联网」', !/仅天气磁贴联网/.test(index)],
   ['index: 隐私摘要提到两个联网场景', /lrclib\.net/.test(index)],
   ['i18n: 有歌词与磁盘相关新词条', /在线查歌词/.test(i18n) && /光驱/.test(i18n)],
-  // ⑦ v1.0.12 任务栏透明真修复
+  // ⑦ v1.0.13 小组件 / Win+D / 预设 / 全透明 / 单关闭
   ['taskbar.ps1: 写完广播 ImmersiveColorSet（改了立刻生效）', /Broadcast\('ImmersiveColorSet'\)/.test(code(taskbar))],
   ['taskbar.ps1: 广播走 WM_SETTINGCHANGE 且有回退', /SendMessageTimeout/.test(taskbar) && /0x1A/.test(taskbar)],
   ['taskbar.ps1: 写完读回校验 EnableTransparency', /Read-Back/.test(code(taskbar)) && /verified/.test(code(taskbar))],
@@ -331,8 +336,38 @@ const checks = [
   ['index: 任务栏分区旧档位名按钮已移除', !/data-v="blur"/.test(tbSec) && !/data-v="acrylic"/.test(tbSec) && !/data-v="clear"/.test(tbSec)],
   ['index: 触边隐藏文案', /触边隐藏任务栏/.test(index)],
   ['store: 存档迁移到 shellV 3', /shellV < 3/.test(code(store))],
-  ['panels: 选全透明自动打开触边隐藏', /tbAutoHide = \(sh\[k\] === 'full'\)/.test(code(panels))],
-  ['pkg: 版本 1.0.12', pkg.version === '1.0.12']
+  ['panels: 全透明不再靠触边隐藏', !/tbAutoHide = \(sh\[k\] === 'full'\)/.test(code(panels))],
+  ['pkg: 版本 1.0.15', pkg.version === '1.0.15'],
+
+  // ⑧ v1.0.14：SlimTB 整条全透明 + 退出不还原
+  ['main: 托管 SlimTB（slimPaths / startClearWatcher / stopClearWatcher）', /function slimPaths/.test(code(main)) && /function startClearWatcher/.test(code(main)) && /function stopClearWatcher/.test(code(main))],
+  ['main: 注入后强杀控制端保持透明', /p\.kill\(\)/.test(code(main)) && /slimCtrl/.test(code(main))],
+  ['main: will-quit 退出不还原（stopClearWatcher(false)）', /stopClearWatcher\(false\)/.test(code(main))],
+  ['main: 主动切档/reset 才还原（stopClearWatcher(true) 仍在 clearstop/reset）', /clearstop'\) \{ stopClearWatcher\(true\)/.test(code(main))],
+  ['native: 全透明档走 clearrun 而非旧材质 watch', /clearrun/.test(code(native)) && /clearstop/.test(code(native))],
+  ['native: native/** 已进包（desktop.ps1 / taskbar.ps1）', has('native/desktop.ps1') && has('native/taskbar.ps1')],
+  ['组件: app.asar.unpacked/native/slimtb 含 SlimTB.exe + SlimTBTap.dll',
+    fs.existsSync(path.join(UNPACKED, 'native', 'slimtb', 'SlimTB.exe')) &&
+    fs.existsSync(path.join(UNPACKED, 'native', 'slimtb', 'SlimTBTap.dll'))],
+
+  // ⑨ v1.0.15：文件夹磁贴双击 / 音乐律动 / 系统级桌面风格方案 / 仿macOS / 删经典模式 / 真小组件
+  ['folder/tile: 双击应用不弹文件夹窗口（data-app 在 dblclick 里被拦）', /closest\('\[data-app\]'\)\)\s*\{\s*e\.stopPropagation\(\); e\.preventDefault\(\)/.test(code(folderTile)) && /closest\('\[data-app\]'\)\) return;/.test(code(folderTile))],
+  ['folder/tile: 应用单击启动带去重', /lastLaunch/.test(code(folderTile)) && /now - lastLaunch < 350/.test(code(folderTile))],
+  ['filetiles: addApp 真实目标读 r.target（非 r.real）', /real = r\.target \|\| ''/.test(code(filetiles))],
+  ['music/tile: 律动特效四档', /\['bars', 'ripple', 'halo', 'spin'\]/.test(code(musicTile)) && /fx-\$\{fx\}/.test(code(musicTile))],
+  ['tilemenu: 音乐磁贴律动特效选项', /musicFx/.test(code(tilemenu)) && /\{ v: 'ripple', n: '涟漪' \}/.test(code(tilemenu))],
+  ['music/tile.css: 涟漪与光晕动画存在', /@keyframes tmRipple/.test(read('tiles/music/tile.css')) && /@keyframes tmHalo/.test(read('tiles/music/tile.css'))],
+  ['css: 预设不再隐藏顶部菜单栏（按钮不再消失）', !/\[data-preset="win"\]\s*\.menubar\{[^}]*display:none/.test(code(css))],
+  ['store: 内置方案含 system 系统级快照', /sch-macos/.test(code(store)) && /system: \{ winTheme:/.test(code(store)) && /lnSkin: 'glass'/.test(code(store))],
+  ['store: applyScheme 恢复 system 字段', /sys\.winTheme/.test(code(store)) && /sys\.shell/.test(code(store))],
+  ['panels: applySystemScheme 下发明暗/强调色/任务栏/开始菜单/右键/图标', /applySystemScheme/.test(code(panels)) && /applyWinTheme/.test(code(panels)) && /applyWinAccent/.test(code(panels)) && /applyContextMenu/.test(code(panels)) && /applyDesktopIcons/.test(code(panels)) && /applyStartMenuAll/.test(code(panels))],
+  ['panels: 方案应用调用 applySystemScheme', /await this\.applySystemScheme\(sc\)/.test(code(panels))],
+  ['index: 美化方案区说明切整个 Windows 桌面', /整个 Windows 桌面/.test(index)],
+  ['index: 桌面磁贴使用模式已删除经典模式按钮', !/data-mode="inapp"/.test(index)],
+  ['tilemenu: 加入小组件入口仍在', /data-tp="widget"/.test(code(tilemenu)) && /toggleWidget/.test(code(tilemenu))],
+  ['widget: 面板有系统风格顶栏（标题 + 管理入口）', /buildHeader/.test(read('js/core/widget.js')) && /widget-topbar/.test(read('js/core/widget.js')) && /api\.openPanel/.test(read('js/core/widget.js'))],
+  ['widget.css: 顶栏与流式网格样式存在', /\.widget-topbar/.test(css) && /html\.widget-mode #tiles/.test(css)],
+  ['widget: 面板高度测量含顶栏', /bar\.offsetHeight/.test(read('js/core/widget.js'))]
 ];
 let bad = 0;
 for (const [name, ok] of checks) {

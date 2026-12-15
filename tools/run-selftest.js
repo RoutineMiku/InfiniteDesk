@@ -20,7 +20,9 @@ const OUT = process.env.SELFTEST_OUT || '';
 function emit(text) {
   try { console.log(text); } catch (e) { /* GUI 子系统没有 stdout */ }
   if (OUT) {
-    try { fs.writeFileSync(OUT, text, 'utf8'); } catch (e) { /* 忽略 */ }
+    /* 追加而不是覆盖：以前每次 emit 都整份重写，最后只剩最后一行，
+       回归脚本拿不到 summary，只能靠退出码猜。 */
+    try { fs.appendFileSync(OUT, text + '\n', 'utf8'); } catch (e) { /* 忽略 */ }
   }
 }
 

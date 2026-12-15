@@ -323,7 +323,7 @@
     }
     const mode = q.get('mode');
     if (mode && global.setDesktopMode) {
-      Store.state.settings.mode = mode;
+      Store.state.settings.mode = mode === 'inapp' ? 'desktop' : mode;
       Store.state.settings.onboarded = true;
       Store.save();
       setDesktopMode(mode);
@@ -450,15 +450,17 @@
 
     /* ?surface=1 是挂在 Windows 桌面上的那一层：只渲染磁贴 */
     const isSurf = !!(global.Surface && Surface.active);
+    /* ?widget=1 是任务栏最左侧的小组件宿主：只渲染 t.widget === true 的磁贴 */
+    const isWidget = !!(global.Widget && Widget.active);
     /* ?popup=fm 等是磁贴点击拉起的独立功能窗格：只显示对应功能窗口 */
     const qs0 = new URLSearchParams(location.search);
     const popupType = qs0.get('popup');
-    const isPopup = !!(popupType && !isSurf);
+    const isPopup = !!(popupType && !isSurf && !isWidget);
 
     Store.load();
     /* ?ob=1 只在本次会话跳过首次引导，不写入设置（自动化截图用） */
     if (qs0.get('ob') === '1') Store.state.settings.onboarded = true;
-    if (isSurf || isPopup) Store.state.settings.onboarded = true;
+    if (isSurf || isPopup || isWidget) Store.state.settings.onboarded = true;
     /* --wall=<视频路径> / ?wall=：本次启动强制开启视频壁纸（端到端验证与调试） */
     const wallArg = qs0.get('wall');
     if (wallArg) {
@@ -467,10 +469,23 @@
       Store.save();
     }
     /* 应用内的夜间滤镜跟随「系统明暗」设置。
-       以前挂在 quick.night 上 —— 那个键在 v1.0.6 已经废弃
-       （快捷开关改成真写系统了），留着就永远不亮。 */
-    document.documentElement.classList.toggle('night', Store.state.settings.winTheme === 'dark');
+       v1.0.13：winTheme = auto 时读 Windows 的真实明暗（Native.sysDark），
+       不再拿风格预设去猜 —— 预设只管软件自己。 */
+    const sysDark0 = global.Native && Native.sysDark ? Native.sysDark() : false;
+    const theme0 = Store.state.settings.winTheme;
+    document.documentElement.classList.toggle('night', theme0 === 'dark' || (theme0 !== 'light' && sysDark0));
     Panels.applyAll();
+    /* 系统真实明暗要读一次注册表才有值；读到后把应用内的深色滤镜补上。
+       只改 <html> 上的一个 class，不重画磁贴。 */
+    try {
+      if (global.Native && Native.available && Native.probe) {
+        Native.probe().then(() => {
+          const sd = Native.sysDark ? Native.sysDark() : false;
+          const th = Store.state.settings.winTheme;
+          document.documentElement.classList.toggle('night', th === 'dark' || (th !== 'light' && sd));
+        }).catch(() => {});
+      }
+    } catch (e) { /* 忽略 */ }
     /* 右键菜单的点击派发：所有窗口都要绑（桌面磁贴层 / 独立窗格 / 控制面板）。
        v1.0.7 之前它只在控制面板模式下绑，桌面层里 showMenu 弹出来点了没反应。 */
     if (global.bindCtxClick) bindCtxClick();
@@ -501,6 +516,9 @@
     if (isSurf) {
       /* 桌面层：磁贴挂在真实 Windows 桌面上，没有窗口外壳 */
       Surface.enter();
+    } else if (isWidget) {
+      /* 小组件宿主：挂在任务栏最左侧小组件按钮上方，没有窗口外壳 */
+      Widget.enter();
     } else if (isPopup) {
       /* 独立功能窗格：磁贴点击打开的单独小窗，不出现控制面板外壳 */
       document.documentElement.classList.add('panel-mode', 'popup-mode');
@@ -531,7 +549,7 @@
     Player.start();
     scheduleTrash();
 
-    if (!isSurf) {
+    if (!isSurf && !isWidget) {
       if (!isPopup) {
         Onboard.init();
         /* 系统外观：按保存的设置套用（桌面版才真正执行） */
@@ -540,6 +558,8 @@
       syncSurfaceFlag();
       /* 磁贴层自动开关：有磁贴才开 */
       syncSurfaceAuto();
+      /* 小组件宿主同理：有「加入小组件」的磁贴才开 */
+      if (!isPopup && global.Widget && Widget.syncAuto) Widget.syncAuto();
       bindTileSync();
     }
 
@@ -590,6 +610,7 @@
           Store.load();
           Tiles.mountAll();
           syncSurfaceAuto();
+          if (global.Widget && Widget.syncAuto) Widget.syncAuto();
         } catch (err) { /* 解析失败保持原样 */ }
       }, 120);
     });

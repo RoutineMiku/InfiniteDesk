@@ -442,6 +442,7 @@
       if (!t) return;
       showMenu(e.clientX, e.clientY, [
         { icon: '#i-monitor', label: t.desk ? '从 Windows 桌面移除' : '放到 Windows 桌面', act: () => TileMenu.toggleDesk(t) },
+        { icon: '#i-grid', label: t.widget ? '移出小组件' : '加入小组件', act: () => TileMenu.toggleWidget(t) },
         { icon: '#i-sparkle', label: '更换磁贴样式', act: () => Panels.openMarket() },
         { icon: '#i-grid', label: '调整大小 2×2', act: () => { t.w = 2; t.h = 2; Desktop.normalize(t); Store.save(); Tiles.mountAll(); } },
         { icon: '#i-folder', label: '在文件窗口中打开', act: () => Panels.openTileWindow(t) },

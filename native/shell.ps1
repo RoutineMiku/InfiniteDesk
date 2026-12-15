@@ -91,6 +91,8 @@ switch ($Action) {
       build           = $build
       os              = $os
       transparency    = Read-Value $PER 'EnableTransparency'
+      appsLight       = Read-Value $PER 'AppsUseLightTheme'
+      systemLight     = Read-Value $PER 'SystemUsesLightTheme'
       align           = Read-Value $ADV 'TaskbarAl'
       iconSize        = Read-Value $ADV 'TaskbarSi'
       search          = Read-Value $ADV 'SearchboxTaskbarMode'

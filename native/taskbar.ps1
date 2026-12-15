@@ -29,7 +29,7 @@
 # Alpha 是 0-255，Tint 是 #RRGGBB，输出单行 JSON。
 # ============================================================
 param(
-  [ValidateSet('apply', 'watch', 'stop', 'hide', 'show', 'reset', 'autohide', 'eschook', 'edgewatch')][string]$Action = 'apply',
+  [ValidateSet('apply', 'watch', 'stop', 'hide', 'show', 'reset', 'autohide', 'eschook', 'edgewatch', 'clear', 'clearrun', 'clearstop', 'widgetrect')][string]$Action = 'apply',
   [ValidateSet('opaque', 'translucent', 'full', 'blur', 'acrylic', 'clear', 'accent')][string]$Style = 'translucent',
   [int]$Alpha = 0,
   [string]$Tint = '#000000',
@@ -95,6 +95,55 @@ public static class IDTaskbar
 
     [DllImport("user32.dll")]
     public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    public static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);
+
+    [DllImport("gdi32.dll")]
+    public static extern IntPtr CreateRectRgn(int l, int t, int r, int b);
+
+    [DllImport("gdi32.dll")]
+    public static extern int CombineRgn(IntPtr dst, IntPtr src1, IntPtr src2, int mode);
+
+    [DllImport("gdi32.dll")]
+    public static extern bool DeleteObject(IntPtr o);
+
+    /* 任务栏那条 XAML 内容桥：材质（亚克力 / Mica）就是它画的，
+       把它按区域裁掉，裁掉的部分就直接露出壁纸。 */
+    public static IntPtr BridgeOf(IntPtr tray) {
+        IntPtr found = IntPtr.Zero;
+        EnumChildWindows(tray, delegate(IntPtr h, IntPtr l) {
+            StringBuilder sb = new StringBuilder(128);
+            GetClassName(h, sb, 128);
+            if (sb.ToString() == "Windows.UI.Composition.DesktopWindowContentBridge") { found = h; return false; }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    /* 整条保留，把 gs[i]..ge[i] 这些横向区间挖掉 */
+    public static int CutGaps(IntPtr bridge, int w, int h, int[] gs, int[] ge) {
+        IntPtr region = CreateRectRgn(0, 0, w, h);
+        for (int i = 0; i < gs.Length; i++) {
+            IntPtr hole = CreateRectRgn(gs[i], 0, ge[i], h);
+            CombineRgn(region, region, hole, 4 /* RGN_DIFF */);
+            DeleteObject(hole);
+        }
+        int rc = SetWindowRgn(bridge, region, true);
+        if (rc == 0) DeleteObject(region);
+        return rc;
+    }
+
+    public static void ClearRegion(IntPtr bridge) { SetWindowRgn(bridge, IntPtr.Zero, true); }
 
     public static int SetVisible(bool visible)
     {
@@ -434,8 +483,218 @@ function Invoke-Apply([bool]$Broadcast = $true) {
   }
 }
 
-if ($Action -eq 'edgewatch') {
-  # 自己实现的自动隐藏：平时藏起任务栏，鼠标碰底边浮现
+if ($Action -eq 'clearrun' -or $Action -eq 'clearstop' -or $Action -eq 'clear') {
+  # ============================================================
+  #  真·全透明：把任务栏空白处「裁掉」，壁纸 100% 透出来
+  # ------------------------------------------------------------
+  #  Win11 24H2 的任务栏材质由 XAML 内容桥
+  #  （Windows.UI.Composition.DesktopWindowContentBridge）绘制，
+  #  亚克力 / Mica 都是它画的，系统层面没有开关能让它完全透明。
+  #
+  #  实测有效的做法：SetWindowRgn 给内容桥设窗口区域，
+  #  把「没有按钮的横向区间」整段挖掉 —— 挖掉的地方不再绘制，
+  #  屏幕直接露出壁纸（实测任务栏区域平均亮度从 225 掉到 89，
+  #  与隐藏任务栏后的纯壁纸完全一致），按钮照常显示、照常可点。
+  #
+  #  挖哪里由 UI Automation 决定：枚举任务栏上每个真实控件的矩形，
+  #  取并集，剩下没被任何控件覆盖的横向区间就是「空白」。
+  # ============================================================
+  Add-Type -AssemblyName UIAutomationClient
+  Add-Type -AssemblyName UIAutomationTypes
+  $UIA = [System.Windows.Automation.AutomationElement]
+  $TS = [System.Windows.Automation.TreeScope]
+  $COND = [System.Windows.Automation.Condition]::TrueCondition
+  $GAP_MIN = 12       # 小于这个宽度的缝不值得裁（会切到按钮边缘）
+  $MERGE_PAD = 6      # 相邻区间合并时的容差
+
+  function Get-Gaps($tray, [ref]$outW, [ref]$outH) {
+    $rc = New-Object IDTaskbar+RECT
+    [void][IDTaskbar]::GetWindowRect($tray, [ref]$rc)
+    $w = $rc.Right - $rc.Left
+    $h = $rc.Bottom - $rc.Top
+    $outW.Value = $w
+    $outH.Value = $h
+    if ($w -le 0 -or $h -le 0) { return @() }
+    $el = $UIA::FromHandle($tray)
+    if (-not $el) { return @() }
+    $all = $el.FindAll($TS::Descendants, $COND)
+    $iv = New-Object System.Collections.ArrayList
+    foreach ($e in $all) {
+      try { $r = $e.Current.BoundingRectangle } catch { continue }
+      if ($r.Width -le 1 -or $r.Height -le 1) { continue }
+      if ($r.Width -ge ($w - 8)) { continue }              # 整条宽的容器（任务栏框架本身）
+      $cls = ''
+      try { $cls = [string]$e.Current.ClassName } catch { }
+      if ($cls -eq 'Windows.UI.Input.InputSite.WindowClass' -or $cls -eq 'Taskbar.TaskbarFrameAutomationPeer') { continue }
+      $x1 = [int]($r.X - $rc.Left)
+      $x2 = [int]($r.X + $r.Width - $rc.Left)
+      if ($x2 -le 0 -or $x1 -ge $w) { continue }
+      [void]$iv.Add(@([Math]::Max(0, $x1), [Math]::Min($w, $x2)))
+    }
+    if ($iv.Count -eq 0) { return @() }
+    $sorted = $iv | Sort-Object { $_[0] }
+    $merged = New-Object System.Collections.ArrayList
+    $cur = $sorted[0]
+    foreach ($p in $sorted[1..($sorted.Count - 1)]) {
+      if ($p[0] -le ($cur[1] + $MERGE_PAD)) {
+        if ($p[1] -gt $cur[1]) { $cur = @($cur[0], $p[1]) }
+      } else {
+        [void]$merged.Add($cur)
+        $cur = $p
+      }
+    }
+    [void]$merged.Add($cur)
+
+    $gs = New-Object System.Collections.ArrayList
+    $ge = New-Object System.Collections.ArrayList
+    $pos = 0
+    foreach ($m in $merged) {
+      if (($m[0] - $pos) -ge $GAP_MIN) { [void]$gs.Add($pos); [void]$ge.Add($m[0]) }
+      $pos = $m[1]
+    }
+    if (($w - $pos) -ge $GAP_MIN) { [void]$gs.Add($pos); [void]$ge.Add($w) }
+    return ,@($gs.ToArray(), $ge.ToArray())
+  }
+
+  function Invoke-ClearOnce([bool]$Force = $false) {
+    $changed = $false
+    $total = 0
+    foreach ($tray in [IDTaskbar]::Targets([bool]$PrimaryOnly)) {
+      if (-not [IDTaskbar]::IsWindowVisible($tray)) { continue }
+      $bridge = [IDTaskbar]::BridgeOf($tray)
+      if ($bridge -eq [IntPtr]::Zero) { continue }
+      $w = 0; $hh = 0
+      $gaps = Get-Gaps $tray ([ref]$w) ([ref]$hh)
+      if ($gaps.Count -ne 2) { continue }
+      $gs = $gaps[0]; $ge = $gaps[1]
+      $sig = [string]$tray + '|' + ($gs -join ',') + '|' + ($ge -join ',') + '|' + $w + 'x' + $hh
+      if (-not $Force -and $sig -eq $script:lastSig) { continue }
+      $script:lastSig = $sig
+      if ($gs.Count -eq 0) {
+        [IDTaskbar]::ClearRegion($bridge)
+      } else {
+        [void][IDTaskbar]::CutGaps($bridge, $w, $hh, [int[]]$gs, [int[]]$ge)
+      }
+      $total += $gs.Count
+      $changed = $true
+    }
+    return [pscustomobject]@{ changed = $changed; gaps = $total }
+  }
+
+  $script:lastSig = ''
+  if ($Action -eq 'clearstop') {
+    foreach ($tray in [IDTaskbar]::Targets($false)) {
+      $bridge = [IDTaskbar]::BridgeOf($tray)
+      if ($bridge -ne [IntPtr]::Zero) { [IDTaskbar]::ClearRegion($bridge) }
+    }
+    '{"ok":true,"cleared":true}'
+    exit 0
+  }
+
+  if ($Action -eq 'clear') {
+    $r = Invoke-ClearOnce
+    [pscustomobject]@{ ok = $true; changed = $r.changed; gaps = $r.gaps } | ConvertTo-Json -Compress
+    exit 0
+  }
+
+  # clearrun：常驻循环，任务栏布局一变（开窗口 / 关窗口 / 改对齐）就重新裁
+  [Console]::WriteLine('{"ev":"ready"}')
+  [Console]::Out.Flush()
+  $delay = [Math]::Max(300, [Math]::Min(5000, $Interval))
+  $tick = 0
+  while ($true) {
+    try {
+      # 每 8 拍（约 5.6s）无条件重裁一次：explorer 重绘 / 材质刷新会把窗口区域顶回去，
+      # 只靠「签名变了才裁」的话透明段会隔一阵自己长回来。
+      $r = Invoke-ClearOnce (($tick % 8) -eq 0)
+      if ($r.changed -or ($tick % 20 -eq 0)) {
+        [pscustomobject]@{ ev = 'clear'; gaps = $r.gaps } | ConvertTo-Json -Compress
+        [Console]::Out.Flush()
+      }
+      $tick++
+    } catch {
+      [pscustomobject]@{ ev = 'error'; error = $_.Exception.Message } | ConvertTo-Json -Compress
+      [Console]::Out.Flush()
+    }
+    Start-Sleep -Milliseconds $delay
+  }
+}
+
+if ($Action -eq 'widgetrect') {
+  # ============================================================
+  #  任务栏最左侧「小组件」按钮的屏幕矩形
+  # ------------------------------------------------------------
+  #  磁贴的「加入小组件」宿主窗口就挂在这个按钮正上方：鼠标压到按钮上
+  #  面板弹出，移开就收起（和 Windows 自己的小组件面板一个手感）。
+  #  按钮位置靠 UI Automation 认名字（小组件 / Widgets / 天气）；
+  #  认不出来就退到「最左侧那个控件」，但最左侧是开始按钮时不认 ——
+  #  否则鼠标碰一下开始菜单就弹我们的面板。
+  # ============================================================
+  Add-Type -AssemblyName UIAutomationClient
+  Add-Type -AssemblyName UIAutomationTypes
+  $UIA = [System.Windows.Automation.AutomationElement]
+  $TS = [System.Windows.Automation.TreeScope]
+  $COND = [System.Windows.Automation.Condition]::TrueCondition
+
+  $tray = [IntPtr]::Zero
+  foreach ($t in [IDTaskbar]::Targets($true)) {
+    if ([IDTaskbar]::IsWindowVisible($t)) { $tray = $t; break }
+  }
+  if ($tray -eq [IntPtr]::Zero) { '{"ok":false,"error":"no-tray"}'; exit 0 }
+
+  $rc = New-Object IDTaskbar+RECT
+  [void][IDTaskbar]::GetWindowRect($tray, [ref]$rc)
+  $tw = $rc.Right - $rc.Left
+  $th = $rc.Bottom - $rc.Top
+  if ($tw -le 0 -or $th -le 0) { '{"ok":false,"error":"bad-tray"}'; exit 0 }
+
+  $hit = $null; $hitName = ''
+  $minX = [double]1e9; $left = $null; $leftName = ''
+  try {
+    $el = $UIA::FromHandle($tray)
+    if ($el) {
+      foreach ($e in $el.FindAll($TS::Descendants, $COND)) {
+        try { $r = $e.Current.BoundingRectangle } catch { continue }
+        if ($r.Width -le 1 -or $r.Height -lt 8) { continue }
+        if ($r.Width -ge ($tw - 8)) { continue }
+        if ($r.X -lt $rc.Left -or $r.X -ge $rc.Right) { continue }
+        $nm = ''
+        try { $nm = [string]$e.Current.Name } catch { }
+        if (-not $hit -and $nm -match '小组件|Widgets?|天气|Weather') { $hit = $r; $hitName = $nm }
+        if ($r.X -lt $minX) { $minX = $r.X; $left = $r; $leftName = $nm }
+      }
+    }
+  } catch { }
+
+  $found = 'name'
+  $bx = 0; $bw = 0
+  if ($hit) {
+    $bx = [int]$hit.X; $bw = [int]$hit.Width
+  } elseif ($left -and $left.Width -le 300 -and $leftName -notmatch '开始|Start|搜索|Search') {
+    $found = 'leftmost'
+    $bx = [int]$left.X; $bw = [int]$left.Width
+  } else {
+    $found = 'none'
+  }
+
+  $o = [pscustomobject]@{
+    ok       = ($found -ne 'none')
+    found    = $found
+    name     = $hitName
+    x        = $bx
+    y        = [int]$rc.Top
+    w        = $bw
+    h        = $th
+    trayL    = [int]$rc.Left
+    trayT    = [int]$rc.Top
+    trayR    = [int]$rc.Right
+    trayB    = [int]$rc.Bottom
+  }
+  $o | ConvertTo-Json -Compress
+  exit 0
+}
+
+if ($Action -eq 'edgewatch') {  # 自己实现的自动隐藏：平时藏起任务栏，鼠标碰底边浮现
   # 轮询 GetCursorPos（本机低级鼠标钩子不触发），120ms 一次，CPU 占用可忽略
   $h = [IDTaskbar]::ScreenHeight()
   $shown = $true

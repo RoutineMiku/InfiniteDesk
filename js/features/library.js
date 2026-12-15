@@ -341,6 +341,7 @@
     close() { const ov = $('#onboard'); if (ov) ov.classList.remove('open'); },
     choose(mode) {
       const s = Store.state.settings;
+      mode = mode === 'inapp' ? 'desktop' : mode;
       s.mode = mode;
       s.onboarded = true;
       Store.save();
@@ -366,8 +367,10 @@
     }
   };
 
-  /* 设置里切换模式 */
+  /* 设置里切换模式。v1.0.15：经典模式已删除，只剩桌面磁贴模式；
+     任何 inapp 请求都归正为 desktop，避免误入已删除的工作台。 */
   function setMode(mode) {
+    mode = mode === 'inapp' ? 'desktop' : mode;
     Store.state.settings.mode = mode;
     Store.state.settings.onboarded = true;
     Store.save();

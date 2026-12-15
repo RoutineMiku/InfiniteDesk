@@ -8,7 +8,7 @@ const path = require('path');
 const fs = require('fs');
 const fsp = require('fs/promises');
 const os = require('os');
-const { execFile, spawn } = require('child_process');
+const { execFile, execFileSync, spawn } = require('child_process');
 
 const APP_NAME = 'InfiniteDesk';
 
@@ -154,10 +154,11 @@ function startDeskWatch() {
   if (!PS || !surfHwnd || surfHwnd === '0') return;
   const file = path.join(NATIVE_DIR, 'desktop.ps1');
   if (!fs.existsSync(file)) return;
-  /* watch 每 600ms 检查一次：「显示桌面」(Win+D) 会把磁贴层一起最小化，
-     发现被最小化 / 不在桌面之上立刻还原重挂，磁贴几乎无感恢复。 */
+  /* watch 每 200ms 检查一次：「显示桌面」(Win+D) 不会最小化磁贴层，
+     但会把桌面（Progman）提到最前，磁贴层被压到桌面之下 ——
+     AtDeskLevel 判定失败就立刻重挂，磁贴几乎无感恢复。 */
   const p = spawn(PS, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file,
-    '-Action', 'watch', '-Hwnd', surfHwnd, '-Interval', '300'], { windowsHide: true });
+    '-Action', 'watch', '-Hwnd', surfHwnd, '-Interval', '200'], { windowsHide: true });
   surfWatch = p;
   let buf = '';
   p.stdout.setEncoding('utf8');
@@ -328,6 +329,225 @@ function createSurface() {
   }
 
   return surf;
+}
+
+/* ============================================================
+   小组件宿主窗口（磁贴的第二种归属）
+   ------------------------------------------------------------
+   磁贴除了「放到 Windows 桌面」，还可以「加入小组件」：挂到任务栏
+   最左侧那个小组件按钮的正上方。鼠标压到按钮上弹出，移开就收起 ——
+   和系统自己的小组件面板一个手感，但里面放的是用户自己的磁贴。
+
+   按钮位置不写死：taskbar.ps1 -Action widgetrect 用 UI Automation
+   认「小组件 / Widgets / 天气」这个名字，认不到就退到最左侧控件
+   （最左侧是开始按钮时不认，否则碰一下开始菜单就弹我们的面板）。
+   ============================================================ */
+let widget = null;
+let widgetDesired = false;
+let widgetTimer = null;
+let widgetRect = null;
+let widgetRectAt = 0;
+let widgetShownAt = 0;
+let widgetOver = false;
+let widgetRefreshing = false;
+/* 渲染进程量出来的内容高度：面板不留大片空白 */
+let widgetContentH = 0;
+const WIDGET_W = 440;
+const WIDGET_H = 520;
+
+function widgetState() {
+  return {
+    on: !!(widget && !widget.isDestroyed()),
+    visible: !!(widget && !widget.isDestroyed() && widget.isVisible()),
+    rect: widgetRect || null
+  };
+}
+
+function pushWidgetState() {
+  const st = widgetState();
+  for (const w of [win, widget]) {
+    if (w && !w.isDestroyed()) { try { w.webContents.send('widget:state', st); } catch (e) { /* 忽略 */ } }
+  }
+}
+
+async function refreshWidgetRect(force = false) {
+  const now = Date.now();
+  if (!force && widgetRect && now - widgetRectAt < 60000) return widgetRect;
+  const r = await runPS('taskbar.ps1', ['-Action', 'widgetrect'], 15000);
+  if (r && r.ok && r.w > 0) { widgetRect = r; widgetRectAt = now; }
+  return widgetRect;
+}
+
+/* 面板贴在小组件按钮正上方（任务栏在顶部时改贴下方），不越出工作区 */
+function placeWidget() {
+  if (!widget || widget.isDestroyed() || !widgetRect) return;
+  const r = widgetRect;
+  let wa;
+  try { wa = screen.getDisplayMatching({ x: r.x, y: r.y, width: r.w, height: r.h }).workArea; }
+  catch (e) { wa = screen.getPrimaryDisplay().workArea; }
+  const topBar = (r.y - wa.y) < 80;
+  const room = topBar ? (wa.y + wa.height - r.y - r.h - 20) : (r.y - wa.y - 16);
+  const w = Math.min(WIDGET_W, Math.max(300, wa.width - 24));
+  /* 有内容就贴内容高（+ 面板内边距与外边距），没有内容用默认高；都不超过可用空间 */
+  const want = widgetContentH > 0 ? Math.round(widgetContentH + 16 + 26) : WIDGET_H;
+  const h = Math.min(Math.max(180, Math.min(want, WIDGET_H)), Math.max(220, room));
+  const x = Math.max(wa.x + 8, Math.min(r.x, wa.x + wa.width - w - 8));
+  const y = topBar ? (r.y + r.h + 8) : (r.y - h - 8);
+  try { widget.setBounds({ x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) }); }
+  catch (e) { /* 忽略 */ }
+}
+
+function createWidget() {
+  if (widget && !widget.isDestroyed()) return widget;
+  const b = screen.getPrimaryDisplay().workArea;
+  widget = new BrowserWindow({
+    x: b.x + 8, y: b.y + 8, width: WIDGET_W, height: WIDGET_H,
+    transparent: true,
+    frame: false,
+    hasShadow: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    show: false,
+    alwaysOnTop: true,
+    backgroundColor: '#00000000',
+    title: 'InfiniteDesk 小组件',
+    icon: path.join(__dirname, '..', 'brand', 'infinitedesk-256.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+      backgroundThrottling: false
+    }
+  });
+  widget.setMenuBarVisibility(false);
+  try { widget.setAlwaysOnTop(true, 'screen-saver'); } catch (e) { /* 老系统忽略 */ }
+  widget.loadFile(INDEX_HTML(), { search: 'widget=1' });
+  widget.on('closed', () => { widget = null; pushWidgetState(); });
+  widget.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
+  /* 调试：--widgetseed 把前两颗磁贴在内存里标成 widget（不写盘），
+     用来实测「压到小组件按钮 → 面板带着磁贴弹出」这条链路。 */
+  if (process.argv.includes('--widgetseed')) {
+    widget.webContents.once('did-finish-load', () => {
+      setTimeout(() => {
+        widget.webContents.executeJavaScript(`(() => {
+          const S = window.Store;
+          if (!S || !S.state || !Array.isArray(S.state.tiles)) return 0;
+          S.state.tiles.slice(0, 2).forEach(t => { t.widget = true; });
+          if (window.Tiles) window.Tiles.mountAll();
+          const h = document.querySelector('.widget-empty-hint');
+          if (h) h.remove();
+          return document.querySelectorAll('#tiles .tile').length;
+        })()`, true).then(n => console.log('WIDGET-SEED ' + n)).catch(() => {});
+      }, 1200);
+    });
+  }
+
+  /* 截图校验：--widgetshot=<png>（同时把前两颗磁贴临时标成 widget，验证面板真的画得出来） */
+  const wshot = process.argv.find(a => a.startsWith('--widgetshot='));
+  if (wshot) {
+    const delay = Number((process.argv.find(a => a.startsWith('--shotdelay=')) || '').slice(12)) || 3200;
+    widget.webContents.once('did-finish-load', () => {
+      setTimeout(async () => {
+        try {
+          const st = await widget.webContents.executeJavaScript(`(() => {
+            const S = window.Store;
+            if (S && S.state && Array.isArray(S.state.tiles)) {
+              /* 只在内存里标，不写盘：调试通道不能动用户真实存档 */
+              S.state.tiles.slice(0, 2).forEach(t => { t.widget = true; });
+              if (window.Tiles) window.Tiles.mountAll();
+            }
+            const w = document.querySelector('.widget-empty-hint');
+            if (w) w.remove();
+            const r = document.querySelector('#desktop');
+            return {
+              tiles: document.querySelectorAll('#tiles .tile').length,
+              html: document.documentElement.className,
+              body: document.body.className,
+              desk: r ? { w: r.offsetWidth, h: r.offsetHeight, disp: getComputedStyle(r).display } : null,
+              grid: (() => { const g = document.querySelector('#tiles'); return g ? getComputedStyle(g).display : null; })()
+            };
+          })()`, true);
+          console.log('WIDGET-STATE ' + JSON.stringify(st));
+          /* 等渲染进程把内容高度报上来（widget:size）再定位 */
+          await new Promise(r => setTimeout(r, 500));
+          placeWidget();
+          try { widget.showInactive(); } catch (e) { /* 忽略 */ }
+          await new Promise(r => setTimeout(r, 900));
+          const img = await widget.webContents.capturePage();
+          fs.writeFileSync(wshot.slice(13), img.toPNG());
+          console.log('WIDGET-BOUNDS ' + JSON.stringify(widget.getBounds()));
+        } catch (e) { console.log('WIDGET-SHOT-ERR ' + e); }
+        quitting = true;
+        app.quit();
+      }, delay);
+    });
+  }
+
+  return widget;
+}
+
+/* 光标轮询：压到小组件按钮 / 面板里就弹出，都离开 0.45s 后收起 */
+function widgetTick() {
+  if (!widget || widget.isDestroyed()) { stopWidgetWatch(); return; }
+  let p;
+  try { p = screen.getCursorScreenPoint(); } catch (e) { return; }
+  /* 任务栏位置 / 布局会变（换分辨率、任务栏拖到别的边、关了小组件按钮），
+     每分钟重新认一次按钮矩形；认完立刻按新位置贴一次面板。 */
+  if (Date.now() - widgetRectAt > 60000 && !widgetRefreshing) {
+    widgetRefreshing = true;
+    refreshWidgetRect(false)
+      .then(() => { placeWidget(); pushWidgetState(); })
+      .catch(() => {})
+      .then(() => { widgetRefreshing = false; });
+  }
+  let over = false;
+  const r = widgetRect;
+  if (r && r.w > 0) {
+    if (p.x >= r.x - 6 && p.x <= r.x + r.w + 6 && p.y >= r.y - 4 && p.y <= r.y + r.h + 4) over = true;
+  }
+  if (!over && widget.isVisible()) {
+    const b = widget.getBounds();
+    if (p.x >= b.x - 4 && p.x <= b.x + b.width + 4 && p.y >= b.y - 4 && p.y <= b.y + b.height + 4) over = true;
+  }
+  if (over || widgetOver) {
+    if (!widget.isVisible()) {
+      placeWidget();
+      try { widget.showInactive(); } catch (e) { /* 忽略 */ }
+      widgetShownAt = Date.now();
+      pushWidgetState();
+    }
+  } else if (widget.isVisible() && Date.now() - widgetShownAt > 450) {
+    try { widget.hide(); } catch (e) { /* 忽略 */ }
+    pushWidgetState();
+  }
+}
+
+function startWidgetWatch() {
+  if (widgetTimer) return;
+  widgetTimer = setInterval(widgetTick, 180);
+}
+
+function stopWidgetWatch() {
+  if (!widgetTimer) return;
+  clearInterval(widgetTimer);
+  widgetTimer = null;
+}
+
+function destroyWidget() {
+  stopWidgetWatch();
+  widgetOver = false;
+  if (widget && !widget.isDestroyed()) { try { widget.destroy(); } catch (e) { /* 已销毁 */ } }
+  widget = null;
 }
 
 /* ---------- 独立壁纸窗口（Wallpaper Engine 方式） ----------
@@ -836,6 +1056,22 @@ if (!app.requestSingleInstanceLock()) {
       const wantsSurfNow = force === '--surface=1'
         || process.argv.some(a => a.startsWith('--surfshot=') || a === '--surfdebug');
       if (wantsSurfNow) setTimeout(() => createSurface(), 400);
+      /* --full-transparent：调试通道，启动即开任务栏全透明（配合 --full-transparent-quit 定时自动退出；退出不还原） */
+      if (process.argv.includes('--full-transparent')) {
+        setTimeout(() => startClearWatcher(), 600);
+        const fq = process.argv.find(a => a.startsWith('--full-transparent-quit='));
+        if (fq) {
+          setTimeout(() => { quitting = true; app.quit(); }, Math.max(2000, Number(fq.slice(24)) || 9000));
+        }
+      }
+      /* --widget=1：本次启动强制开小组件宿主（调试 / 截图用） */
+      if (process.argv.some(a => a === '--widget=1' || a === '--widgetseed' || a.startsWith('--widgetshot='))) {
+        setTimeout(() => {
+          createWidget();
+          startWidgetWatch();
+          refreshWidgetRect(true).then(() => { placeWidget(); pushWidgetState(); }).catch(() => {});
+        }, 700);
+      }
     }
 
     /* --nativetest：无界面跑一遍系统桥接（CI / 打包后验证用） */
@@ -1024,16 +1260,22 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.on('window-all-closed', () => {
-    /* 桌面层还在就不退出，控制面板关掉只是收起来 */
+    /* 桌面层 / 小组件窗口还在就不退出，控制面板关掉只是收起来 */
     if (surfCfg.on && surf && !surf.isDestroyed()) return;
+    if (widget && !widget.isDestroyed()) return;
     app.quit();
   });
 
   app.on('before-quit', () => { quitting = true; });
-  app.on('will-quit', () => {
-    stopDeskWatch();
-    stopTaskbarWatcher();
-    stopEdgeWatcher(true);
+app.on('will-quit', () => {
+  stopDeskWatch();
+  stopTaskbarWatcher();
+  stopEdgeWatcher(true);
+  /* v1.0.14：退出软件【不还原】任务栏全透明。
+     控制端早已被强杀、tap.dll 驻留 explorer、画刷保持置空 —— 不触发还原，
+     任务栏就一直透明到 explorer 下次重启（开机 / 手动重启）。 */
+  stopClearWatcher(false);
+  destroyWidget();
     if (focusHidden) setTaskbarHidden(false);
     if (tray) { try { tray.destroy(); } catch (e) { /* 忽略 */ } tray = null; }
   });
@@ -1120,6 +1362,48 @@ ipcMain.handle('surface:openPanel', (_e, name) => {
   if (typeof name !== 'string') return false;
   const panel = allowed.includes(name) ? name : 'settings';
   showPanel(panel);
+  return true;
+});
+
+/* ---------- 小组件宿主：有没有「加入小组件」的磁贴就开 / 关 ---------- */
+ipcMain.handle('widget:state', () => widgetState());
+
+ipcMain.handle('widget:auto', (_e, has) => {
+  /* 调试 / 截图通道：控制面板的自动开关不参与，别把强制开的面板拆掉 */
+  if (process.argv.some(a => a === '--widget=1' || a === '--widgetseed' || a.startsWith('--widgetshot='))) {
+    widgetDesired = true;
+    return widgetState();
+  }
+  widgetDesired = has === true;
+  if (widgetDesired) {
+    createWidget();
+    startWidgetWatch();
+    refreshWidgetRect(false).then(() => { placeWidget(); pushWidgetState(); }).catch(() => {});
+  } else {
+    destroyWidget();
+  }
+  pushWidgetState();
+  return widgetState();
+});
+
+/* 渲染进程报告鼠标在面板里（面板内的浮层 / 拖拽期间保持不收起） */
+ipcMain.handle('widget:over', (_e, over) => { widgetOver = over === true; return true; });
+
+/* 渲染进程量出面板内容高度：面板按内容收缩，不留大片空白 */
+ipcMain.handle('widget:size', (_e, h) => {
+  const n = Math.round(Number(h) || 0);
+  if (!Number.isFinite(n) || n <= 0) return false;
+  if (Math.abs(n - widgetContentH) < 4) return true;
+  widgetContentH = n;
+  if (widget && !widget.isDestroyed() && widget.isVisible()) placeWidget();
+  return true;
+});
+
+/* 面板里的磁贴要打开设置 / 市场 / 文件管理器：和桌面层走同一条路 */
+ipcMain.handle('widget:openPanel', (_e, name) => {
+  const allowed = ['settings', 'market', 'library', 'workspace', 'files', 'fm', 'search', 'tools', 'import', 'about', 'trash', 'archive'];
+  if (typeof name !== 'string') return false;
+  showPanel(allowed.includes(name) ? name : 'settings');
   return true;
 });
 
@@ -1282,6 +1566,122 @@ function startEdgeWatcher() {
   return true;
 }
 
+/* ---------- 真·全透明：SlimTB（MIT）改 XAML 画刷 ----------
+   Win11 的任务栏背景是 XAML 岛自己画的，窗口层的招全废：
+     · SetWindowCompositionAttribute 透明 accent —— 完全无效
+     · WS_EX_LAYERED + LWA_ALPHA —— 能透，但图标跟着一起淡
+     · SetWindowRgn 挖空白段 —— 只能透一部分（按钮那段是同一个 HWND，挖不掉）
+   唯一能「背景 100% 透、图标 100% 实心」的是改 XAML 里那两个背景
+   Rectangle（BackgroundFill / BackgroundStroke）的画刷 —— 这正是
+   TranslucentTB / SlimTB 的做法。
+
+   集成方式（实测于 build 26300）：
+     · 启动 SlimTB.exe → 它把 SlimTBTap.dll 注入 explorer，改画刷置空
+     · 等注入完成后【强杀控制端】：tap.dll 已驻留、画刷保持透明，
+       而控制端「有最大化窗口就还原」的逻辑没人跑了 → 始终全透明
+     · 退出软件【不还原】：tap.dll 一直驻留 explorer、画刷保持透明，任务栏
+       会一直透明到 explorer 下次重启（开机 / 手动重启）
+     · 只有用户主动切到别的档位（clearstop / reset）才还原：跑一次
+       SlimTB.exe /reset（发 SLIMTB_MSG_RESET），找不到 tap 窗口就兜底重启 explorer
+   SlimTB.exe / SlimTBTap.dll 放在 native/slimtb/，打包时随应用分发（MIT）。 */
+let slimActive = false;
+let slimCtrl = null;       // 启动阶段的控制端进程（注入完成后就杀掉）
+let slimRestartTimer = null;
+
+function slimPaths() {
+  let dir = path.join(__dirname, '..', 'native', 'slimtb');
+  if (/app\.asar(?!\.unpacked)/.test(dir)) {
+    const unpacked = dir.replace('app.asar', 'app.asar.unpacked');
+    if (fs.existsSync(unpacked)) dir = unpacked;
+  }
+  // 绿色版 / NSIS：组件随应用放在 resources/app/native/slimtb 或安装根目录
+  const candidates = [
+    dir,
+    path.join(__dirname, '..', 'resources', 'app', 'native', 'slimtb'),
+    path.join(process.resourcesPath || '', 'app', 'native', 'slimtb'),
+    path.join(path.dirname(process.execPath), 'native', 'slimtb'),
+    path.join(path.dirname(process.execPath), 'slimtb')
+  ];
+  for (const d of candidates) {
+    const exe = path.join(d, 'SlimTB.exe');
+    const dll = path.join(d, 'SlimTBTap.dll');
+    if (fs.existsSync(exe) && fs.existsSync(dll)) return { dir: d, exe, dll };
+  }
+  return null;
+}
+
+function restartExplorer() {
+  if (!PS) return false;
+  /* DLL 随 explorer 进程一起销毁 —— 最彻底的还原兜底。用 WMI Terminate，
+     Windows 会自动把 explorer 拉起来（约 2-3 秒任务栏闪一下）。
+     同步执行：确保退出软件前还原真的完成，不能让异步子进程被退出流程带走。 */
+  const script = "Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object { $p=Get-WmiObject -Query ('SELECT * FROM Win32_Process WHERE Handle='+$_.Id); if($p){[void]$p.Terminate()} }";
+  try {
+    execFileSync(PS, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
+      { windowsHide: true, timeout: 10000, stdio: 'ignore' });
+    return true;
+  } catch (e) { return false; }
+}
+
+/** 同步还原任务栏（退出 / 切档都要保证完成） */
+function restoreSlimTB(quiet = false) {
+  const slim = slimPaths();
+  if (!slim || !PS) { if (!quiet) restartExplorer(); return; }
+  const note = path.join(NATIVE_DIR, 'slimtb-notify.ps1');
+  let ok = false;
+  if (fs.existsSync(note)) {
+    try {
+      const out = execFileSync(PS,
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', note, '-Action', 'reset'],
+        { windowsHide: true, timeout: 6000, encoding: 'utf8' });
+      ok = JSON.parse(decodePSOutput(out)).ok === true;
+    } catch (e) { /* 走兜底 */ }
+  }
+  if (!ok) restartExplorer();
+}
+
+function startClearWatcher(force = false) {
+  /* v1.0.14 修复：explorer 重启 / 系统刷新后 tap.dll 丢失、透明失效，
+     但本进程 slimActive 还挂着 old=true —— 此时用户再点「全透明」必须
+     重新注入，不能再被这个缓存短路。force=true 由界面显式点击传入。 */
+  if (slimActive && !force) return true;
+  if (force) slimActive = false;   // 允许重新走一遍注入
+  const slim = slimPaths();
+  if (!slim) return false;
+  /* 干净启动一次：注入 → 置空画刷 → 强杀控制端，让透明状态永久保持。 */
+  let p;
+  try {
+    p = spawn(slim.exe, [], { cwd: slim.dir, windowsHide: true, detached: true, stdio: 'ignore' });
+  } catch (e) { return false; }
+  slimCtrl = p;
+  slimActive = true;
+  /* 等注入完成（tap.dll 进 explorer、PutFill(nullptr) 生效），再强杀控制端。
+     Windows 上 child.kill() = TerminateProcess，不会走控制端的 WM_CLOSE→reset，
+     所以透明状态不会被还原。 */
+  setTimeout(() => {
+    if (slimCtrl === p) {
+      try { p.kill(); } catch (e) { /* 已退出 */ }
+      slimCtrl = null;
+    }
+  }, 4000);
+  return true;
+}
+
+function stopClearWatcher(restore = true) {
+  if (!slimActive && !slimCtrl) return;
+  slimActive = false;
+  if (slimCtrl) {
+    try { slimCtrl.kill(); } catch (e) { /* 已退出 */ }
+    slimCtrl = null;
+  }
+  if (!restore) return;
+  /* 还原：notify 脚本找到 tap 窗口直接发 SLIMTB_MSG_RESET（最快、不闪屏）；
+     找不到 tap（explorer 重启过 / 会话隔离）就同步重启 explorer 兜底 ——
+     tap.dll 随 explorer 进程一起销毁，XAML 画刷回到系统默认，100% 还原。
+     同步执行，退出软件时不会被退出流程带走。 */
+  restoreSlimTB();
+}
+
 function taskbarArgs(opts) {
   const raw = TASKBAR_STYLE_ALIAS[opts.style] || opts.style;
   const style = TASKBAR_STYLES.includes(raw) ? raw : 'translucent';
@@ -1354,9 +1754,12 @@ async function setTaskbarHidden(hidden) {
 }
 
 ipcMain.handle('native:taskbar', async (_e, opts = {}) => {
-  const action = ['apply', 'watch', 'stop', 'hide', 'show', 'reset', 'autohide', 'edgewatch', 'edgewatchstop']
+  const action = ['apply', 'watch', 'stop', 'hide', 'show', 'reset', 'autohide', 'edgewatch', 'edgewatchstop', 'clear', 'clearrun', 'clearstop']
     .includes(opts.action) ? opts.action : 'apply';
   if (action === 'stop') { stopTaskbarWatcher(); return { ok: true, stopped: true }; }
+  if (action === 'clear') return runPS('taskbar.ps1', ['-Action', 'clear'], 20000);
+  if (action === 'clearrun') return { ok: startClearWatcher(opts.force === true), mode: 'clear' };
+  if (action === 'clearstop') { stopClearWatcher(true); return { ok: true, mode: 'clear', stopped: true }; }
   if (action === 'hide' || action === 'show') return setTaskbarHidden(action === 'hide');
   if (action === 'edgewatch') return { ok: startEdgeWatcher(), mode: 'edge' };
   if (action === 'edgewatchstop') { stopEdgeWatcher(true); return { ok: true, mode: 'edge', stopped: true }; }
@@ -1370,6 +1773,7 @@ ipcMain.handle('native:taskbar', async (_e, opts = {}) => {
   if (action === 'reset') {
     stopTaskbarWatcher();
     stopEdgeWatcher(true);
+    stopClearWatcher(true);
     return runPS('taskbar.ps1', ['-Action', 'reset']);
   }
   const args = taskbarArgs(opts);

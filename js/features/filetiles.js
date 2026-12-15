@@ -612,11 +612,14 @@
       if (!t || !app) return false;
       t.apps = t.apps || [];
       if (t.apps.some(a => a.target === app.target)) return false;
-      /* 解析出图标，磁贴里显示的就是它自己的图标 */
+      /* 解析出真实目标与图标：解析接口返回的是 {target: 真实路径, icon}，
+         以前写成 r.real 永远取不到 → launch 只能退回原 target，
+         UWP 带参数 / 快捷方式嵌套时就启动失败。这里两个字段都补上。 */
       let icon = '';
+      let real = '';
       const r = await resolveShortcut(app.target);
-      if (r && r.ok) icon = r.icon || '';
-      t.apps.unshift({ name: app.name, target: app.target, real: (r && r.real) || '', icon });
+      if (r && r.ok) { icon = r.icon || ''; real = r.target || ''; }
+      t.apps.unshift({ name: app.name, target: app.target, real, icon });
       Store.save();
       refresh(id);
       return true;

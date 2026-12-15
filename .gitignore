@@ -25,6 +25,10 @@ tests/**/*.jpg
 *.7z
 *.blockmap
 
+# 例外：任务栏全透明依赖的 SlimTB 运行时组件（MIT，266KB，需随源码分发）
+!native/slimtb/SlimTB.exe
+!native/slimtb/SlimTBTap.dll
+
 # 系统 / 编辑器 / 日志
 Thumbs.db
 desktop.ini

@@ -53,6 +53,8 @@
       const srcName = Store.sourceName(t.src || 'local');
       const srcUrl = Store.sourceUrl(t.src || 'local');
       const en = I18N.lang() === 'en-US';
+      /* v1.0.15 — 律动特效：频谱 / 涟漪 / 光晕 / 旋转，播放时封面给不同动效 */
+      const fx = ['bars', 'ripple', 'halo', 'spin'].includes(t.musicFx) ? t.musicFx : 'bars';
       /* v1.0.7 — 优先显示「系统正在播放」的曲目，其次才是本地选的文件 */
       const tr = global.Player && Player.currentTrack ? Player.currentTrack() : null;
       const sys = !!(tr && tr.sys);
@@ -63,8 +65,11 @@
         ? (en ? 'Now playing' : '正在播放')
         : (song ? (en ? 'Local file' : '本地音频') : '');
       return `
-        <div class="tm-head">
-          <div class="tm-cover ${playing || sys ? 'playing' : ''}"></div>
+        <div class="tm-head fx-${fx}">
+          <div class="tm-cover fx-${fx} ${playing || sys ? 'playing' : ''}">
+            ${fx === 'ripple' ? '<span class="tm-ripple"></span><span class="tm-ripple"></span>' : ''}
+            ${fx === 'halo' ? '<span class="tm-halo"></span>' : ''}
+          </div>
           <div class="tm-meta">
             <div class="tm-title" data-tmsong title="${esc(title)}">${esc(title)}</div>
             <div class="tm-artist" data-tmartist title="${esc(artist)}">${esc(artist || (en ? 'Pick an audio file to play' : '选一个本地音频文件就能真播放'))}</div>

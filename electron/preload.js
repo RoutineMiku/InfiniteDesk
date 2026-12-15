@@ -156,6 +156,24 @@ contextBridge.exposeInMainWorld('InfiniteDeskBridge', {
     }
   },
 
+  /** 小组件宿主：磁贴的第二种归属（任务栏最左侧小组件按钮上方） */
+  widget: {
+    state: () => ipcRenderer.invoke('widget:state'),
+    /** 有没有「加入小组件」的磁贴：有就开宿主窗口，没有就拆 */
+    auto: hasTiles => ipcRenderer.invoke('widget:auto', hasTiles === true),
+    /** 面板内鼠标是否压在磁贴 / 浮层上：true 时主进程不收起面板 */
+    over: over => ipcRenderer.invoke('widget:over', over === true),
+    /** 面板内容高度（px）：主进程据此把面板收缩到刚好包住磁贴 */
+    size: h => ipcRenderer.invoke('widget:size', Number(h) || 0),
+    /** 面板里的磁贴要打开设置 / 市场：叫出控制面板 */
+    openPanel: name => ipcRenderer.invoke('widget:openPanel', name),
+    onState: cb => {
+      const handler = (_e, msg) => { try { cb(msg); } catch (err) { /* 忽略回调异常 */ } };
+      ipcRenderer.on('widget:state', handler);
+      return () => ipcRenderer.removeListener('widget:state', handler);
+    }
+  },
+
   /** 独立视频壁纸窗口（Wallpaper Engine 方式，渲染在桌面图标下方） */
   wall: {
     set: (on, wallPath) => ipcRenderer.invoke('wall:set', on === true,

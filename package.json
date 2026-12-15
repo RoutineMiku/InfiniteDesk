@@ -1,7 +1,7 @@
 {
   "name": "infinitedesk",
   "productName": "InfiniteDesk",
-  "version": "1.0.12",
+  "version": "1.0.15",
   "description": "无限桌面 — Windows 桌面美化、磁贴工作台与实用工具箱",
   "main": "electron/main.js",
   "author": "RoutineMiku",

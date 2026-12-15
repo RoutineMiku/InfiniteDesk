@@ -72,10 +72,10 @@
     tintHex(sh) {
       const t = sh.tbTint || 'auto';
       if (/^#[0-9a-fA-F]{6}$/.test(t)) return t;
-      const preset = Store.state.settings.preset;
       if (t === 'dark') return '#101018';
       if (t === 'light') return '#F4F2FB';
-      return preset === 'neon' ? '#120E26' : '#F2F0F9';
+      /* auto：跟随系统真实明暗（v1.0.13 起不再看应用预设 —— 预设只管软件自己） */
+      return this.sysDark() ? '#120E26' : '#F2F0F9';
     },
 
     /* v1.0.12：任务栏三档的旧名 → 新名（老设置里的 off/blur/acrylic/clear） */
@@ -98,8 +98,10 @@
         alpha: Math.round(pct / 100 * 255),
         tint: this.tintHex(sh),
         secondary: sh.tbSecondary !== false,
-        /* 自动隐藏是「全透明」的实现手段：任务栏停靠到屏外，壁纸 100% 露出 */
-        autoHide: sh.tbAutoHide === true
+        /* v1.0.13：「全透明」不再靠「触边隐藏」实现（那样任务栏整个没了），
+           改为把任务栏空白段裁掉、按钮照常显示。两个一起开任务栏会整个消失，
+           所以 full 档强制关掉自动隐藏。 */
+        autoHide: style === 'full' ? false : sh.tbAutoHide === true
       };
     },
 
@@ -118,7 +120,8 @@
       const sh = this.shell();
       if (sh.smTheme === 'dark') return true;
       if (sh.smTheme === 'light') return false;
-      return Store.state.settings.preset === 'neon';
+      /* auto：跟随系统真实明暗，不跟随应用预设 */
+      return this.sysDark();
     },
 
     smAccentHex() {
@@ -227,14 +230,39 @@
     },
 
     /* ---------------- 应用 ---------------- */
-    applyTaskbar() {
+    applyTaskbar(force = false) {
       if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      const sh = this.shell();
+      const full = this.tbStyle(sh.taskbar || 'off') === 'full';
+      /* v1.0.14：全透明档由内置 SlimTB 改 explorer 画刷实现，不需要也不应该
+         先跑材质 apply —— apply 会写注册表并广播 shell 重绘，紧接着的注入
+         赶上 explorer 重绘会失败（点了没反应）。全透明档直接走 clearrun。 */
+      if (full) {
+        this.markOn();
+        this.syncTaskbarWatch();
+        return this.syncTaskbarClear(force).then(r => Object.assign({ style: 'full' }, r || {}));
+      }
       const args = this.accentArgs();
       return enqueue(() => native.taskbar({ action: 'apply', ...args })).then(r => {
         if (r && r.ok) this.markOn();
         this.syncTaskbarWatch();
+        this.syncTaskbarClear(force);
         return r;
       });
+    },
+
+    /** 「全透明」的真实现：给任务栏的内容桥设窗口区域（SetWindowRgn），
+        把没有按钮的空白段整段裁掉，壁纸 100% 原样透出；按钮照常显示可点。
+        常驻进程 clearrun 每 0.7s 按 UI Automation 重算一次，任务栏布局变了会自动跟上。 */
+    /** force=true 用于用户显式点「全透明」：绕过缓存重新注入（explorer 重启后
+        tap.dll 丢失，光靠 _tbClear 缓存会误判成「已经透明」而跳过，点按钮没反应）。 */
+    syncTaskbarClear(force = false) {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      const sh = this.shell();
+      const want = this.tbStyle(sh.taskbar || 'off') === 'full';
+      if (!force && want === !!this._tbClear) return Promise.resolve({ ok: true, reused: true });
+      this._tbClear = want;
+      return enqueue(() => native.taskbar({ action: want ? 'clearrun' : 'clearstop', force: !!force }));
     },
 
     /** 任务栏自动隐藏：这是唯一能让壁纸 100% 露出来的做法（SHAppBarMessage 即时生效） */
@@ -253,7 +281,10 @@
       if (!native) return Promise.resolve({ ok: false, error: 'web' });
       const sh = this.shell();
       const style = this.tbStyle(sh.taskbar || 'off');
-      if (style === 'opaque' || sh.tbWatch === false) return this.stopTaskbarWatch();
+      /* full 档不跑材质 watch：它每 4 秒重刷一次合成属性，实测会把内容桥的
+         窗口区域顶回去，裁出来的透明段隔几秒就自己长回来。full 只需要
+         clearrun 常驻重裁，材质属性 apply 一次就够。 */
+      if (style === 'opaque' || style === 'full' || sh.tbWatch === false) return this.stopTaskbarWatch();
       const args = { action: 'watch', ...this.accentArgs() };
       const key = JSON.stringify(args);
       if (this._tbWatching && this._tbWatchKey === key) return Promise.resolve({ ok: true, reused: true });
@@ -342,6 +373,16 @@
     },
 
     /* ---------------- 查询 ---------------- */
+    /** 系统是不是深色（AppsUseLightTheme = 0）。
+        v1.0.13：应用内的深色不再跟着「风格预设」走，改为读系统真实值 ——
+        预设只管软件自己长什么样，不替用户改 Windows。 */
+    sysDark() {
+      const st = this.state;
+      if (!st || !st.ok) return false;
+      if (st.appsLight === 0 || st.appsLight === 1) return st.appsLight === 0;
+      return false;
+    },
+
     async probe() {
       if (!native) {
         this.state = { ok: false, error: 'web' };
@@ -440,6 +481,7 @@
       const r = await native.shell({ action: 'reset' });
       /* 任务栏材质：连强调色一起还原成系统原本的值 */
       await enqueue(() => native.taskbar({ action: 'reset' }));
+      this._tbClear = false;
       this.shell()._applied = false;
       this.shell().taskbar = 'off';
       Store.save();

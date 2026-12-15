@@ -310,8 +310,8 @@
     /* 开始菜单与任务栏 */
     '开始菜单与任务栏': 'Start & Taskbar',
     '接管任务栏与开始菜单': 'Take over the taskbar and Start',
-    '只写当前用户的注册表与 DWM 合成参数，不注入 explorer.exe、不改系统文件，关掉即恢复。':
-      'Writes only HKCU values and DWM composition params. No explorer injection, no system files touched.',
+    '材质档位只写当前用户的注册表与 DWM 参数；「全透明」由随软件分发的 SlimTB 组件实现，选其它档即可还原。':
+      'Material presets only write HKCU values and DWM params; "Full clear" is powered by the bundled SlimTB component and can be reverted by picking another preset.',
     '仅预览': 'Preview only', '检测中…': 'Checking…', '已连接': 'Connected', '未连接': 'Not connected',
     '仿 macOS': 'macOS-like', '原生增强': 'Native plus', '极简': 'Minimal', '还原系统默认': 'Restore defaults',
     '任务栏材质': 'Taskbar material',
@@ -321,15 +321,17 @@
     '半透明': 'Translucent',
     '这四档直接改当前用户的系统设置，改完立刻广播给 shell 重绘，任务栏马上跟着变，不用重启资源管理器。':
       'These four write your own Windows settings and broadcast to the shell right away — the taskbar repaints instantly, no Explorer restart.',
-    '「半透明」是系统自带的 Mica：壁纸会真的透出来，但 Mica 自身带约两成压暗。「全透明」在此之上把任务栏整条收走，壁纸一点不遮，鼠标碰到屏幕底边任务栏再浮现。':
-      '"Translucent" is the built-in Mica: the wallpaper really shows through, dimmed by about 20%. "Full clear" additionally slides the whole taskbar away — the wallpaper stays 100% visible and the taskbar reappears when the pointer touches the bottom edge.',
+    '「半透明」是系统自带的 Mica：壁纸会真的透出来，但 Mica 自身带约两成压暗。「全透明」把任务栏上没有按钮的空白段整段裁掉——那里不再绘制任何材质，壁纸 100% 原样透出；按钮照常显示、照常可点，任务栏也一直都在。':
+      '"Translucent" is the built-in Mica: the wallpaper really shows through, dimmed by about 20%. "Full clear" removes the taskbar background in empty areas — the wallpaper shows through 100% while buttons stay visible and clickable, and the taskbar itself never goes away.',
     '触边隐藏任务栏': 'Edge-hide the taskbar',
     '鼠标离开时任务栏整条收走（壁纸 100% 露出），碰到屏幕底边再浮现':
       'The taskbar slides away while the pointer is elsewhere (wallpaper 100% visible) and reappears at the bottom edge',
-    '完全无压暗的透明': 'Transparency with no dimming',
-    'Win11 24H2+ 的任务栏自带 Mica 底板，本程序不注入 explorer 改不了它；TranslucentTB 是目前最稳的外部方案':
-      'On Win11 24H2+ the taskbar carries its own Mica layer, which this app will not patch by injecting explorer. TranslucentTB is the most reliable external option.',
+    '完全无压暗的透明 · 已内置': 'Fully clear transparency · Built in',
+    'SlimTB 组件已随软件一起分发，无需另外下载。上面选「全透明」即自动注入 explorer，壁纸 100% 原样透出；退出软件后仍保持透明，直到下次重启资源管理器。想恢复系统默认，选「不透明」或「半透明」即可。':
+      'The SlimTB component ships with the app — no extra download needed. Pick "Full clear" above to inject into explorer and let the wallpaper show through 100%. Transparency stays after you quit, until Explorer restarts. To restore the default, pick "Opaque" or "Translucent".',
     'Win10 与早期 Win11 生效；Win11 24H2+ 的任务栏不吃这一套': 'Effective on Win10 and early Win11; the Win11 24H2+ taskbar ignores it',
+    'explorer 重启或系统刷新后自动把材质补写回去（TranslucentTB 行为）': 'Re-apply the material automatically after Explorer restarts or the system refreshes',
+    'explorer 重启或系统刷新后自动把材质补写回去': 'Re-apply the material automatically after Explorer restarts or the system refreshes',
     '材质强度': 'Material strength', '越高越实；全透明建议 0–15%': 'Higher is more solid; 0–15% for clear',
     '色调': 'Tint', '自动': 'Auto', '浅色': 'Light', '深色': 'Dark', '自定义色调': 'Custom tint',
     '自动跟随当前桌面预设': 'Follows the current desktop preset',
@@ -596,6 +598,10 @@
     '启用自定义右键菜单': 'Use custom context menu',
     '接管桌面空白处右键，换成可自定义的菜单': 'Take over right-click on empty desktop with a customizable menu',
     '美化方案': 'Look schemes',
+    '桌面风格方案': 'Desktop style schemes',
+    '小组件': 'Widgets', '管理': 'Manage', '管理小组件': 'Manage widgets',
+    '任务栏': 'Taskbar', '开始菜单': 'Start menu', '玻璃Dock': 'Glass Dock', '经典Dock': 'Classic Dock',
+    '当前为网页预览': ' (web preview)',
     '方案记忆': 'Saved looks',
     '把当前外观保存成一套方案，随时一键切换': 'Save the current look as a scheme and switch anytime',
     '保存当前方案': 'Save current look',

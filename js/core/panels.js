@@ -96,9 +96,12 @@
       document.documentElement.style.setProperty('--alpha', (s.alpha / 100).toFixed(2));
       document.documentElement.style.setProperty('--radius', s.radius + 'px');
       const dark = s.preset === 'neon';
-      /* 应用内的夜间滤镜跟随「系统明暗」。快捷开关里的「深色模式」
-         写的也是 settings.winTheme，两处共用同一个源。 */
-      document.documentElement.classList.toggle('night', s.winTheme === 'dark');
+      /* 应用内的夜间滤镜跟随「系统明暗」。
+         v1.0.13：winTheme = auto 表示「不修改系统」，此时读 Windows 的真实值，
+         而不是拿风格预设去猜（预设已经只管软件自己了）。 */
+      const sysDark = global.Native && Native.sysDark ? Native.sysDark() : false;
+      const appDark = s.winTheme === 'dark' || (s.winTheme !== 'light' && sysDark);
+      document.documentElement.classList.toggle('night', appDark);
       /* 桌面图标大小（写系统 Shell 配置），其余图标外观类设置在 v113 改版时
          已经连同「假桌面」一起删掉了，CSS 作用的元素根本不存在，留着就是假开关。 */
       document.documentElement.dataset.iconSize = s.iconSize || 'default';
@@ -322,7 +325,7 @@
     },
 
     /** 改完某一项后，按类别决定调哪个原生接口 */
-    applyShell(key) {
+    applyShell(key, force = false) {
       if (!global.Native) return;
       if (!Native.available) {
         if (!this._webHinted) {
@@ -333,7 +336,7 @@
         }
         return;
       }
-      if (['taskbar', 'tbAlpha', 'tbTint', 'tbSecondary'].includes(key)) Native.applyTaskbar();
+      if (['taskbar', 'tbAlpha', 'tbTint', 'tbSecondary'].includes(key)) Native.applyTaskbar(force);
       else if (key === 'tbAutoHide') Native.applyTaskbarAutoHide();
       else if (key === 'tbWatch') Native.syncTaskbarWatch();
       else if (['align', 'iconSize', 'search', 'merge', 'widgets', 'taskview', 'recommendations'].includes(key)) Native.applyLayout();
@@ -483,9 +486,6 @@
     /** 「同步到 Windows 系统」这组控件的状态 */
     paintWinSync() {
       const s = Store.state.settings;
-      const on = s.winSync !== false;
-      const sw = $('#swSyncWin');
-      if (sw) sw.classList.toggle('on', on);
       $$('[data-look]').forEach(g => {
         const k = g.dataset.look;
         $$('button', g).forEach(b => b.classList.toggle('on', b.dataset.v === (s[k] || 'auto')));
@@ -499,15 +499,49 @@
       });
     },
 
-    /** 把「外观与风格」的设置同步给 Windows：明暗 / 强调色 / 透明效果 */
+    /** v1.0.15：把一套桌面风格方案真正下发到整个 Windows 桌面。
+        覆盖用户选的：系统强调色 / 明暗主题 / 开始菜单 / 任务栏外观 /
+        桌面图标 / 右键样式 / Dock（启动器皮肤）。全部只写 HKCU，可随时切回。 */
+    async applySystemScheme(sc) {
+      if (!global.Native || !Native.available) return { ok: false, error: 'web' };
+      const sys = (sc && sc.system) || (sc && sc.snap && sc.snap.system) || {};
+      const s = Store.state.settings;
+      const out = {};
+      try {
+        /* 1) 系统明暗主题 */
+        const theme = sys.winTheme || s.winTheme || 'auto';
+        if (theme === 'light' || theme === 'dark') out.theme = await Native.applyWinTheme(theme);
+        /* 2) 系统强调色 + DWM 着色 */
+        const accent = sys.accent || s.accent;
+        if (accent && (sys.winAccent === 'app' || s.winAccent === 'app')) {
+          out.accent = await Native.applyWinAccent(accent);
+        }
+        /* 3) 透明效果（任务栏/开始菜单材质前置条件） */
+        out.transparency = await Native.enableTransparency();
+        /* 4) 任务栏材质 + 布局（对齐/图标大小/搜索框/小组件/任务视图/合并） */
+        out.taskbar = await Native.applyTaskbar();
+        out.layout = await Native.applyLayout({ quiet: true });
+        /* 5) 开始菜单（皮肤 / 材质 / 明暗 / 强调色 / 推荐区） */
+        out.menu = await Native.applyStartMenuAll({ quiet: true });
+        /* 6) 右键样式（win11 新式 / win10 经典） */
+        out.ctx = await Native.applyContextMenu();
+        /* 7) 桌面图标大小 */
+        out.icons = await Native.applyDesktopIcons();
+      } catch (e) {
+        return { ok: false, error: String(e && e.message || e), ...out };
+      }
+      return { ok: true, ...out };
+    },
+
+    /** 把「同步到 Windows」页的设置写给系统：明暗 / 强调色 / 透明效果。
+        v1.0.13：这一页的每一项都是用户明确点的；风格预设不再触发这里。 */
     async pushWinSync() {
       if (!global.Native || !Native.available) return { ok: false, error: 'web' };
       const s = Store.state.settings;
       const out = {};
-      /* 明暗 */
+      /* 明暗：auto = 不动系统（以前是「跟随应用预设」，等于点预设就改系统） */
       const theme = s.winTheme || 'auto';
-      const mode = theme === 'auto' ? (s.preset === 'neon' ? 'dark' : 'light') : theme;
-      out.theme = await Native.applyWinTheme(mode);
+      if (theme === 'light' || theme === 'dark') out.theme = await Native.applyWinTheme(theme);
       /* 强调色 */
       if ((s.winAccent || 'off') === 'app') {
         out.accent = await Native.applyWinAccent(s.accent || '#6C5CE7');
@@ -532,13 +566,17 @@
       const schemes = Store.state.schemes || [];
       list.innerHTML = schemes.map(sc => {
         const snap = sc.snap || {};
-        const presetName = PRESET_NAME[snap.preset] || snap.preset || '—';
-        const chips = [snap.ctxMenu, snap.fxLevel].filter(Boolean);
+        const system = sc.system || (snap.system) || {};
+        const themeName = system.winTheme === 'dark' ? T('深色') : (system.winTheme === 'light' ? T('浅色') : '');
+        const shell = system.shell || {};
+        const dockName = shell.lnSkin === 'glass' ? T('玻璃Dock') : (shell.lnSkin === 'classic' ? T('经典Dock') : '');
+        const chips = [themeName, T('任务栏'), T('开始菜单'), dockName].filter(Boolean);
+        const thumbKey = sc.id === 'sch-macos' ? 'macos' : (snap.preset || 'mac');
         return `<div class="scheme-card${sc.id === active ? ' on' : ''}" data-scheme="${this.esc(sc.id)}">
-          <div class="scheme-thumb sch-${this.esc(snap.preset || 'mac')}"><span></span><span></span><span></span></div>
+          <div class="scheme-thumb sch-${this.esc(thumbKey)}"><span></span><span></span><span></span></div>
           <div class="scheme-info">
             <b>${this.esc(sc.name)} ${sc.builtin ? `<em>${T('内置方案')}</em>` : ''}</b>
-            <small>${this.esc(presetName)} · ${chips.map(c => this.esc(T(c))).join(' · ')}</small>
+            <small>${chips.map(c => this.esc(c)).join(' · ')}</small>
           </div>
           <div class="scheme-acts">
             <button class="ghost-btn" data-sch-apply="${this.esc(sc.id)}">${T('切换到此方案')}</button>
@@ -593,11 +631,15 @@
       if (list) list.addEventListener('click', async e => {
         const apply = e.target.closest('[data-sch-apply]');
         if (apply) {
-          const sc = Store.applyScheme(apply.dataset.schApply);
+          const sc = Store.getScheme(apply.dataset.schApply);
           if (!sc) return;
+          Store.applyScheme(sc.id);
           this.applyAll(); this.paintSchemes();
-          if (global.Native) Native.apply({ quiet: true });
-          toast(T('方案已应用') + ' · ' + sc.name);
+          /* v1.0.15：方案切换的是整个 Windows 桌面风格，把明暗 / 强调色 /
+             任务栏 / 开始菜单 / 桌面图标 / 右键 / Dock 一起下发到系统。 */
+          const sys = await this.applySystemScheme(sc);
+          toast(T('方案已应用') + ' · ' + sc.name +
+            (sys && sys.ok === false && sys.error === 'web' ? T('（当前为网页预览）') : ''));
           if (global.FX) FX.pulse(document.documentElement);
           return;
         }
@@ -1207,16 +1249,16 @@
       /* 设置导航 */
       $$('.set-tab').forEach(t => t.addEventListener('click', () => this.switchSec(t.dataset.sec)));
 
-      /* 预设 / 颜色 */
+      /* 预设 / 颜色 —— v1.0.13：预设与强调色只改本应用，绝不写 Windows。
+         以前点一下预设就顺手把系统明暗 / 强调色 / 透明效果全写了，
+         用户只是换个软件皮肤，整个 Windows 跟着变色。
+         系统那一层现在只在「同步到 Windows」页里由用户明确操作。 */
       $('#presets').addEventListener('click', e => {
         const p = e.target.closest('.preset');
         if (!p) return;
         Store.state.settings.preset = p.dataset.preset;
         Store.save();
         this.applyAll();
-        /* 「切换外观时同步系统」开着的话，预设也要写进 Windows：
-           否则这个开关名不副实（用户点了预设，系统纹丝不动）。 */
-        if (Store.state.settings.winSync !== false) this.pushWinSync();
         toast(`已应用预设 · ${PRESET_NAME[p.dataset.preset]}`);
       });
       $('#swatches').addEventListener('click', e => {
@@ -1225,7 +1267,6 @@
         Store.state.settings.accent = s.dataset.c;
         Store.save();
         this.applyAll();
-        if (Store.state.settings.winSync !== false) this.pushWinSync();
         toast('强调色已更新');
       });
 
@@ -1436,14 +1477,13 @@
         const k = g.dataset.shell;
         const sh = Native.shell();
         sh[k] = k === 'taskbar' ? tbStyle(b.dataset.v) : b.dataset.v;
-        /* 「全透明」的实现手段是自动隐藏：选它就把自动隐藏一起打开，
-           换回其它档就把自动隐藏关掉，免得上一档的隐藏状态把人绕晕 */
+        /* v1.0.14：全透明走内置 SlimTB 注入，不再靠自动隐藏。
+           显式点档位一律 force 重新注入，保证 explorer 重启后透明失效时点按钮能恢复。 */
         if (k === 'taskbar') {
-          sh.tbAutoHide = (sh[k] === 'full');
           Store.save();
           this.paintShell();
-          this.applyShell(k);
-          /* 换档时把上一档打开的自动隐藏收回来（单独的 autohide 接口，不写注册表） */
+          this.applyShell(k, true);
+          /* 换回其它档时主动收掉全透明（还原 explorer 里的画刷） */
           if (sh[k] !== 'full' && global.Native && Native.available) Native.applyTaskbarAutoHide();
           return;
         }
@@ -1486,15 +1526,9 @@
         });
       }));
 
-      /* ---- 外观与风格 → Windows 系统外观同步 ---- */
-      $('#swSyncWin')?.addEventListener('click', () => {
-        const s = Store.state.settings;
-        s.winSync = s.winSync === false;
-        Store.save();
-        this.paintWinSync();
-        if (s.winSync) this.pushWinSync();
-      });
-
+      /* ---- 外观与风格 → Windows 系统外观同步 ----
+         v1.0.13 起没有「自动同步」开关：这一页的每一项都是用户明确点的，
+         点了才写系统；风格预设不再连带写。 */
       $$('[data-look]').forEach(g => g.addEventListener('click', e => {
         const b = e.target.closest('button[data-v]');
         if (!b) return;
@@ -1502,7 +1536,7 @@
         s[g.dataset.look] = b.dataset.v;
         Store.save();
         this.paintWinSync();
-        if (s.winSync !== false) this.pushWinSync();
+        this.pushWinSync();
       }));
 
       $('[data-look-toggle="winTransparency"]')?.addEventListener('click', () => {
@@ -1558,14 +1592,6 @@
       });
 
       $$('[data-shell-plan]').forEach(b => b.addEventListener('click', () => this.applyPlan(b.dataset.shellPlan)));
-
-      /* 完全无压暗的透明：Win11 24H2+ 的任务栏自带 Mica 底板，本程序不注入
-         explorer 改不了它，这里只做 TranslucentTB 的直达入口，不假装能改。 */
-      $('#tbTtbBtn')?.addEventListener('click', () => {
-        const B = global.InfiniteDeskBridge;
-        if (B && B.openExternal) return B.openExternal('https://translucenttb.dev/');
-        toast('无法打开浏览器，请手动访问 translucenttb.dev', 'warn');
-      });
 
       $$('[data-shell-power]').forEach(b => b.addEventListener('click', async () => {
         if (!global.Native || !Native.available) return toast('电源操作需要桌面版', 'warn');
@@ -1719,6 +1745,30 @@
         if (!Surface.on) return toast(I18N.t('先把磁贴放到桌面'), 'warn');
         window.InfiniteDeskBridge.panel.hide();
       });
+
+      /* 小组件：只显示状态（宿主窗口同样随磁贴自动开关，没有手动开关） */
+      {
+        const supported = !!(global.Widget && Widget.supported);
+        const paintWidget = () => {
+          const n = (Store.state.tiles || []).filter(t => t.widget === true).length;
+          const t = $('#widgetTitle');
+          const h = $('#widgetHint');
+          if (!t || !h) return;
+          if (!supported) {
+            t.textContent = I18N.t('浏览器里只能看效果');
+            h.textContent = I18N.t('桌面版会把磁贴挂到任务栏最左侧的小组件按钮上方；网页里只保存设置');
+            return;
+          }
+          t.textContent = n > 0
+            ? I18N.t('已有 ') + n + I18N.t(' 颗磁贴在小组件里')
+            : I18N.t('还没有磁贴加入小组件');
+          h.textContent = n > 0
+            ? I18N.t('鼠标压到任务栏最左侧的小组件按钮上，面板就会在按钮正上方弹出；移开自动收起。')
+            : I18N.t('在磁贴右上角的小点里选「加入小组件」，它就会挂到任务栏最左侧的小组件按钮上方。与「放到 Windows 桌面」互斥。');
+        };
+        paintWidget();
+        if (global.Widget) Widget.repaint = paintWidget;
+      }
 
       /* 动效 */
 

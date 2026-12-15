@@ -136,6 +136,7 @@
         </div>
         <div class="tp-foot">
           <button class="tp-act" data-tp="desk">${t.desk ? '从 Windows 桌面移除' : '放到 Windows 桌面'}</button>
+          <button class="tp-act" data-tp="widget">${t.widget ? '移出小组件' : '加入小组件'}</button>
           <button class="tp-act" data-tp="deskicon">创建桌面图标</button>
           <button class="tp-act" data-tp="capsule">${t.capsule ? '展开成磁贴' : '收成胶囊'}</button>
           <button class="tp-remove" data-tp="remove">移除磁贴</button>
@@ -198,14 +199,36 @@
 
     /** 磁贴逐个放到 / 移出 Windows 桌面磁贴层 */
     async toggleDesk(t) {
-      t.desk = t.desk !== true;
+      const on = t.desk !== true;
+      t.desk = on;
+      /* 一颗磁贴只在一个地方：进了桌面层就从小组件里出来 */
+      if (on) t.widget = false;
       Store.save();
       Tiles.mountAll();
       if (global.Surface && Surface.syncAuto) Surface.syncAuto();
-      if (t.desk) {
+      if (global.Widget && Widget.syncAuto) Widget.syncAuto();
+      if (on) {
         UI.toast(I18N.t('已放到 Windows 桌面') + ' · ' + (Tiles.DEFS[t.type] ? Tiles.DEFS[t.type].label : t.type));
       } else {
         UI.toast(I18N.t('已从 Windows 桌面移除'));
+      }
+      if (this.cur === t) { this.render(); this.position(); }
+    },
+
+    /** 磁贴加入 / 移出任务栏最左侧的小组件面板（与桌面层互斥） */
+    async toggleWidget(t) {
+      const on = t.widget !== true;
+      t.widget = on;
+      if (on) t.desk = false;
+      Store.save();
+      Tiles.mountAll();
+      if (global.Surface && Surface.syncAuto) Surface.syncAuto();
+      if (global.Widget && Widget.syncAuto) Widget.syncAuto();
+      const name = Tiles.DEFS[t.type] ? Tiles.DEFS[t.type].label : t.type;
+      if (on) {
+        UI.toast('已加入小组件 · ' + name + '（鼠标压到任务栏最左侧的小组件按钮即可唤出）');
+      } else {
+        UI.toast('已移出小组件');
       }
       if (this.cur === t) { this.render(); this.position(); }
     },
@@ -275,6 +298,10 @@
             ${row('音源', seg('src', t.src || 'local',
               Store.state.sources.map(x => ({ v: x.k, n: x.n }))
             ), '名称可在设置里改成你常用的平台')}
+            ${row('律动特效', seg('musicFx', t.musicFx || 'bars', [
+              { v: 'bars', n: '频谱' }, { v: 'ripple', n: '涟漪' },
+              { v: 'halo', n: '光晕' }, { v: 'spin', n: '旋转' }
+            ]), '播放时封面按所选方式律动')}
             ${acts([{ k: 'play', n: '播放 / 暂停' }])}`;
 
         case 'sys':
@@ -425,6 +452,7 @@
         case 'full': this.quick = false; $('#tilepop').classList.remove('quick'); this.render(); this.position(); return;
         case 'remove': this.close(); return Desktop.removeTile(t.id);
         case 'desk': return this.toggleDesk(t);
+        case 'widget': return this.toggleWidget(t);
         case 'deskicon': return this.makeDeskIcon(t);
         case 'capsule': {
           t.capsule = t.capsule !== true;
@@ -484,7 +512,7 @@
           Archive.syncDefault();
           break;
 
-        case 'view': case 'openMode': case 'sort':
+        case 'view': case 'openMode': case 'sort': case 'musicFx':
           t[name] = v; Store.save(); refreshTile(); break;
         case 'openFolder': this.close(); return Panels.openFolderWindow(t.id);
 

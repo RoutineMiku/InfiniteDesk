@@ -66,16 +66,32 @@
     },
     bind(el, t) {
       FileDrop.bindDrop(el, files => Folder.add(t.id, files));
-      /* 点应用条目 → 真的启动它 */
-      el.addEventListener('click', async e => {
+      /* 点应用条目 → 真的启动它。
+         v1.0.14：以前这里虽然 stopPropagation 了 click，但 open() 绑在
+         dblclick 上，双击应用条目时两个事件都触发 —— 表现为「双击打不开
+         / 反而弹出文件夹窗口」。现在：
+           · 单击应用就启动（不用双击，符合展板语义）；
+           · 双击应用时 dblclick 里也拦掉，绝不弹文件夹窗口；
+           · 加一个时间戳去重，避免双击把应用启动两次。 */
+      let lastLaunch = 0;
+      const launchApp = async e => {
         const a = e.target.closest('[data-app]');
-        if (!a) return;
+        if (!a) return false;
         e.stopPropagation();
+        const now = Date.now();
+        if (now - lastLaunch < 350) return true;   /* 双击的第二下忽略 */
+        lastLaunch = now;
         const app = (Folder.apps(t.id))[+a.dataset.app];
-        if (!app) return;
+        if (!app) return true;
         const ok = await Folder.launch(app);
         if (!ok) toast('没能启动「' + app.name + '」', 'warn');
-      });
+        return true;
+      };
+      el.addEventListener('click', launchApp);
+      /* 捕获阶段拦住应用条目的 dblclick，不让 open() 收到 */
+      el.addEventListener('dblclick', e => {
+        if (e.target.closest('[data-app]')) { e.stopPropagation(); e.preventDefault(); }
+      }, true);
       const open = () => {
         UI.openWin({
           title: t.name || '项目资料',
@@ -97,6 +113,7 @@
 
       el.addEventListener(t.openMode === 'single' ? 'click' : 'dblclick', e => {
         if (e.target.closest('[data-dot]')) return;
+        if (e.target.closest('[data-app]')) return;  /* 应用条目只启动应用，不开文件夹窗口 */
         if (down && (Math.abs(e.clientX - down.x) > 4 || Math.abs(e.clientY - down.y) > 4)) return;
         open();
       });

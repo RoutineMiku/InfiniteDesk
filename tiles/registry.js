@@ -96,15 +96,18 @@
          新加的磁贴永远画不出来（而且残留上一颗的旧磁贴）。 */
       const isSurf = (document.body.classList.contains('surface-mode')) ||
         !!(global.Surface && Surface.active);
-      const flow = !isSurf && (Store.state.settings.mode || 'desktop') === 'inapp';
-      const layer = flow ? $('#wsTiles') : $('#tiles');
+      /* 小组件宿主（?widget=1）：只画 t.widget === true 的磁贴，流式排进玻璃面板 */
+      const isWidget = !!(global.Widget && Widget.active) ||
+        document.body.classList.contains('widget-mode');
+      const flow = isWidget || (!isSurf && (Store.state.settings.mode || 'desktop') === 'inapp');
+      const layer = (!isWidget && flow) ? $('#wsTiles') : $('#tiles');
       if (!layer) return;
-      if (flow && !$('#wswin').classList.contains('open')) {
+      if (!isWidget && flow && !$('#wswin').classList.contains('open')) {
         if (global.Clock) global.Clock.tick();
         return;
       }
       /* 分页工作台：容器里已有 .ws-page，交给 Workspace 自己渲染，避免被覆盖 */
-      if (flow && layer.querySelector('.ws-page')) {
+      if (!isWidget && flow && layer.querySelector('.ws-page')) {
         if (global.Workspace) Workspace.render();
         return;
       }
@@ -114,9 +117,14 @@
       const all = flow
         ? [...Store.state.tiles].sort((a, b) => (b.h - a.h) || (b.w - a.w))
         : Store.state.tiles;
-      /* Windows 桌面磁贴层：只渲染用户明确放到桌面的磁贴（t.desk === true），
-         磁贴菜单里可逐个「放到 Windows 桌面 / 从桌面移除」。 */
-      const list = isSurf ? all.filter(t => t.desk === true) : all;
+      /* 磁贴归属决定画在哪一层：
+           · 桌面磁贴层  → t.desk === true
+           · 小组件宿主  → t.widget === true
+           · 控制面板    → 全部
+         磁贴菜单里可逐个「放到 Windows 桌面 / 加入小组件」，两者互斥。 */
+      const list = isWidget ? all.filter(t => t.widget === true)
+        : isSurf ? all.filter(t => t.desk === true)
+          : all;
 
       layer.innerHTML = list.map(t => this.tileHTML(t)).join('');
       list.forEach(t => {
@@ -164,7 +172,10 @@
         });
         return;
       }
-      if ((Store.state.settings.mode || 'desktop') !== 'inapp') Desktop.bindDrag(el, t);
+      /* 小组件面板里不拖拽：面板本身随光标弹出收起，拖动磁贴会把手感搞乱 */
+      const inWidget = !!(global.Widget && Widget.active) ||
+        document.body.classList.contains('widget-mode');
+      if (!inWidget && (Store.state.settings.mode || 'desktop') !== 'inapp') Desktop.bindDrag(el, t);
     },
 
     refreshTile(id) {

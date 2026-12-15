@@ -91,9 +91,9 @@
       fxEnter: 'rise',       // rise | pop | fade | flip   磁贴入场
       slideAnim: true,       // 工作台滑动翻页
 
-      /* ---- 同步到 Windows 系统（外观与风格分区） ---- */
-      winSync: true,         // 切换外观预设时一并写入系统设置
-      winTheme: 'auto',      // auto | light | dark   系统明暗
+      /* ---- 同步到 Windows 系统（v1.0.13：只有这一页会写系统） ----
+         winSync 已删除：风格预设不再连带写系统，点预设只换软件自己的皮肤。 */
+      winTheme: 'auto',      // auto（不修改）| light | dark   系统明暗
       winAccent: 'off',      // off | app            系统强调色跟随应用
       winTransparency: true, // 系统透明效果
 
@@ -182,14 +182,30 @@
     notes: [
       { id: 'nt_1', text: '记得把右键换回经典版', at: 0 }
     ],
-    /** 多套美化方案：命名保存外观 + 布局 + 系统外观，可一键切换 */
+    /** 多套桌面风格方案：一键切换的是整个 Windows 桌面（系统明暗 / 强调色 /
+        任务栏 / 开始菜单 / 桌面图标 / 右键样式 / Dock），软件自身的预设只作为
+        配套视觉基调，绝不再隐藏任何功能按钮。system 字段描述要下发到系统的值。 */
     schemes: [
       { id: 'sch-mac', name: '浮岛玻璃 · 晨曦', builtin: true, at: 0,
-        snap: { preset: 'mac', accent: '#6C5CE7', alpha: 66, radius: 24, iconSize: 'medium', ctxMenu: 'modern', fxLevel: 'normal' } },
+        snap: { preset: 'mac', accent: '#6C5CE7', alpha: 66, radius: 24, iconSize: 'medium', ctxMenu: 'modern', fxLevel: 'normal' },
+        system: { winTheme: 'light', accent: '#6C5CE7', winAccent: 'app',
+          shell: { taskbar: 'full', tbAlpha: 12, tbTint: 'light', align: 'center', iconSize: 'small', search: 'icon',
+            widgets: 'off', taskview: 'off', merge: 'never', ctxMode: 'win11', lnSkin: 'glass', smTheme: 'light', smStyle: 'clear', smRec: false } } },
       { id: 'sch-win', name: '原生圆角 · 高效', builtin: true, at: 0,
-        snap: { preset: 'win', accent: '#4A90E2', alpha: 82, radius: 12, iconSize: 'small', ctxMenu: 'classic', fxLevel: 'subtle' } },
+        snap: { preset: 'win', accent: '#4A90E2', alpha: 82, radius: 12, iconSize: 'small', ctxMenu: 'modern', fxLevel: 'subtle' },
+        system: { winTheme: 'light', accent: '#4A90E2', winAccent: 'app',
+          shell: { taskbar: 'translucent', tbAlpha: 45, tbTint: 'auto', align: 'center', iconSize: 'default', search: 'box',
+            widgets: 'on', taskview: 'on', merge: 'whenfull', ctxMode: 'win11', lnSkin: 'classic', smTheme: 'light', smStyle: 'system', smRec: true } } },
       { id: 'sch-neon', name: '夜色霓虹 · 沉浸', builtin: true, at: 0,
-        snap: { preset: 'neon', accent: '#A78BFA', alpha: 58, radius: 28, iconSize: 'large', ctxMenu: 'compact', fxLevel: 'vivid' } }
+        snap: { preset: 'neon', accent: '#A78BFA', alpha: 58, radius: 28, iconSize: 'large', ctxMenu: 'compact', fxLevel: 'vivid' },
+        system: { winTheme: 'dark', accent: '#A78BFA', winAccent: 'app',
+          shell: { taskbar: 'full', tbAlpha: 8, tbTint: 'dark', align: 'center', iconSize: 'large', search: 'icon',
+            widgets: 'off', taskview: 'off', merge: 'never', ctxMode: 'win11', lnSkin: 'glass', smTheme: 'dark', smStyle: 'blur', smRec: false } } },
+      { id: 'sch-macos', name: '仿 macOS · 从容', builtin: true, at: 0,
+        snap: { preset: 'mac', accent: '#0A84FF', alpha: 62, radius: 22, iconSize: 'medium', ctxMenu: 'modern', fxLevel: 'normal' },
+        system: { winTheme: 'light', accent: '#0A84FF', winAccent: 'app',
+          shell: { taskbar: 'full', tbAlpha: 6, tbTint: 'light', align: 'center', iconSize: 'small', search: 'hidden',
+            widgets: 'off', taskview: 'off', merge: 'never', ctxMode: 'win11', lnSkin: 'glass', smTheme: 'light', smStyle: 'clear', smRec: false } } }
     ]
   });
 
@@ -213,14 +229,29 @@
           vfs: Array.isArray(raw.vfs) && raw.vfs.length ? raw.vfs : def.vfs,
           sources: Array.isArray(raw.sources) && raw.sources.length >= 5 ? raw.sources : def.sources,
           customTiles: Array.isArray(raw.customTiles) ? raw.customTiles : [],
-          /* 方案：老存档没有就用默认内置；有则补全字段 */
-          schemes: Array.isArray(raw.schemes) && raw.schemes.length ? raw.schemes.map(s => ({
-            ...s, snap: { ...(def.schemes[0]?.snap || {}), ...(s.snap || {}) }
-          })) : def.schemes
+          /* 方案：老存档没有就用默认内置；有则按 id 对齐内置定义，
+             补上新字段(system)与新增的内置方案(仿 macOS)，保留用户改过的名字。
+             v1.0.15 之前所有方案都共用 def.schemes[0].snap 兜底，会把 mac 的
+             preset 混进 win/neon，这里一并修正。 */
+          schemes: (() => {
+            const saved = Array.isArray(raw.schemes) ? raw.schemes : [];
+            const out = saved.map(s => {
+              const d = def.schemes.find(x => x.id === s.id);
+              if (!d) return { ...s, snap: { ...(s.snap || {}) } };
+              if (s.builtin) return { ...d, ...s, name: s.name || d.name,
+                snap: { ...d.snap, ...(s.snap || {}) }, system: s.system || d.system };
+              return { ...s, snap: { ...(s.snap || {}) }, system: s.system || d.system };
+            });
+            def.schemes.forEach(d => { if (!out.some(s => s.id === d.id)) out.push({ ...d }); });
+            return out.length ? out : def.schemes;
+          })()
         };
         /* 迁移：磁贴按用户选择逐个放到 Windows 桌面磁贴层（desk 标志），
            老存档里的磁贴默认不自动上桌面，由磁贴菜单里「放到 Windows 桌面」逐个添加 */
         (this.state.tiles || []).forEach(t => { if (t.desk === undefined) t.desk = false; });
+        /* v1.0.15：经典模式（inapp 收进工作台）已删除，统一为桌面磁贴模式。
+           老存档里选过经典模式的，开机自动归正，界面上也不再有入口。 */
+        if (this.state.settings.mode === 'inapp') this.state.settings.mode = 'desktop';
         /* 迁移：桌面图标大小改用 Windows 真实三档（大/中/小） */
         const isz = this.state.settings.iconSize;
         if (isz === 'default') this.state.settings.iconSize = 'medium';
@@ -443,6 +474,12 @@
       const snap = {};
       keys.forEach(k => { if (k in s) snap[k] = s[k]; });
       snap.shell = JSON.parse(JSON.stringify(s.shell || {}));
+      /* v1.0.15：方案 = 整个 Windows 桌面风格，把系统级外观也存进快照 */
+      snap.system = {
+        winTheme: s.winTheme || 'auto',
+        winAccent: s.winAccent || 'off',
+        accent: s.accent
+      };
       return snap;
     },
 
@@ -455,7 +492,8 @@
         id: old ? old.id : id,
         name: name || (old ? old.name : '我的方案'),
         builtin: false, at: Date.now(),
-        snap: this.snapshot()
+        snap: this.snapshot(),
+        system: this.snapshot().system
       };
       if (old) list[list.indexOf(old)] = obj; else list.push(obj);
       this.state.settings.activeScheme = obj.id;
@@ -467,13 +505,22 @@
       return (this.state.schemes || []).find(x => x.id === id) || null;
     },
 
-    /** 应用方案：把快照写回 settings（不动磁贴数据与原生桥） */
+    /** 应用方案：把快照写回 settings（不动磁贴数据）。
+        v1.0.15：system 字段（系统明暗 / 强调色 / shell 系统外观）也一并按
+       方案恢复，真正的系统下发由 Panels.applySystemScheme 完成。 */
     applyScheme(id) {
       const sc = this.getScheme(id);
       if (!sc) return null;
       const s = this.state.settings;
       Object.assign(s, sc.snap || {});
       if (sc.snap && sc.snap.shell) s.shell = { ...s.shell, ...sc.snap.shell };
+      const sys = (sc.system || (sc.snap && sc.snap.system));
+      if (sys) {
+        if (sys.winTheme) s.winTheme = sys.winTheme;
+        if (sys.winAccent) s.winAccent = sys.winAccent;
+        if (sys.accent) s.accent = sys.accent;
+        if (sys.shell) s.shell = { ...s.shell, ...sys.shell };
+      }
       s.activeScheme = sc.id;
       this.save();
       return sc;

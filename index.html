@@ -202,7 +202,7 @@
         <!-- 2 外观与主题 -->
         <div class="sec" data-sec="look">
           <h3>桌面风格预设</h3>
-          <p class="muted">一键切换整套外观，也可以在任何预设上继续微调。</p>
+          <p class="muted">一键切换<strong>本应用</strong>的整套外观（磁贴、面板、配色），也可以在任何预设上继续微调。不会改动 Windows 系统的任何设置。</p>
           <div class="presets" id="presets">
             <button class="preset" data-preset="mac">
               <span class="preset-thumb pt-mac"><i></i><i></i><i></i></span>
@@ -266,13 +266,9 @@
 
         <!-- 4 桌面磁贴 -->
         <div class="sec" data-sec="tiles" hidden>
-          <h3>使用模式</h3>
-          <div class="row toggle-row">
-            <div class="row-label"><strong>磁贴放在哪</strong><small>磁贴模式：磁贴铺在 Windows 桌面上，像桌面图标一样；经典模式：磁贴收进「磁贴管理」窗口，桌面只留壁纸和图标</small></div>
-            <div class="seg inline" id="modeSeg">
-              <button data-mode="desktop">磁贴模式</button>
-              <button data-mode="inapp">经典模式</button>
-            </div>
+          <div class="surf-note" style="margin-bottom:10px">
+            <svg class="ic"><use href="#i-monitor"/></svg>
+            <div><b>磁贴直接铺在 Windows 桌面上</b><small>像桌面图标一样随手拖动、缩放、右键。磁贴可逐个「放到桌面」或「加入小组件」。</small></div>
           </div>
 
           <h3>桌面磁贴层</h3>
@@ -287,6 +283,15 @@
             <button class="ghost-btn" id="surfReopen">挂回桌面</button>
             <button class="ghost-btn" id="surfDiag">诊断</button>
             <button class="ghost-btn" id="surfHide">收起控制面板</button>
+          </div>
+
+          <h3>小组件</h3>
+          <div class="surf-note" id="widgetNote">
+            <svg class="ic"><use href="#i-grid"/></svg>
+            <div>
+              <b id="widgetTitle">还没有磁贴加入小组件</b>
+              <small id="widgetHint">磁贴除了「放到 Windows 桌面」，还可以「加入小组件」：它会挂在任务栏最左侧那个小组件按钮的正上方，鼠标压到按钮上就弹出、移开就收起。两者互斥 —— 一颗磁贴只在一个地方。在磁贴右上角的小点里选「加入小组件」即可。</small>
+            </div>
           </div>
 
           <h3>磁贴样式</h3>
@@ -345,7 +350,7 @@
             <span class="sh-ic"><svg class="ic"><use href="#i-monitor"/></svg></span>
             <div class="sh-main">
               <b>接管任务栏</b>
-              <small>只写当前用户的注册表与 DWM 合成参数，不注入 explorer.exe、不改系统文件，关掉即恢复。</small>
+              <small>材质档位只写当前用户的注册表与 DWM 参数；「全透明」由随软件分发的 SlimTB 组件实现，选其它档即可还原。</small>
             </div>
             <span class="tag muted-tag" id="shState">检测中…</span>
           </div>
@@ -363,14 +368,13 @@
             <button data-v="translucent">半透明</button>
             <button data-v="full">全透明</button>
           </div>
-          <p class="muted">「半透明」是系统自带的 Mica：壁纸会真的透出来，但 Mica 自身带约两成压暗。「全透明」在此之上把任务栏整条收走，壁纸一点不遮，鼠标碰到屏幕底边任务栏再浮现。</p>
+          <p class="muted">「半透明」是系统自带的 Mica：壁纸会真的透出来，但 Mica 自身带约两成压暗。「全透明」把任务栏上没有按钮的空白段整段裁掉——那里不再绘制任何材质，壁纸 100% 原样透出；按钮照常显示、照常可点，任务栏也一直都在。</p>
           <div class="row toggle-row">
             <div class="row-label"><strong>触边隐藏任务栏</strong><small>鼠标离开时任务栏整条收走（壁纸 100% 露出），碰到屏幕底边再浮现</small></div>
             <button class="switch" data-shell-toggle="tbAutoHide"><i></i></button>
           </div>
           <div class="row">
-            <div class="row-label"><strong>完全无压暗的透明</strong><small>Win11 24H2+ 的任务栏自带 Mica 底板，本程序不注入 explorer 改不了它；TranslucentTB 是目前最稳的外部方案</small></div>
-            <button class="ghost-btn" id="tbTtbBtn" title="打开 TranslucentTB 官方页面">获取 TranslucentTB</button>
+            <div class="row-label"><strong>完全无压暗的透明 · 已内置</strong><small>SlimTB 组件已随软件一起分发，无需另外下载。上面选「全透明」即自动注入 explorer，壁纸 100% 原样透出；退出软件后仍保持透明，直到下次重启资源管理器。想恢复系统默认，选「不透明」或「半透明」即可。</small></div>
           </div>
 
           <details class="adv">
@@ -392,7 +396,7 @@
               <button class="switch" data-shell-toggle="tbSecondary"><i></i></button>
             </div>
             <div class="row toggle-row">
-              <div class="row-label"><strong>常驻保持</strong><small>explorer 重启或系统刷新后自动把材质补写回去（TranslucentTB 行为）</small></div>
+              <div class="row-label"><strong>常驻保持</strong><small>explorer 重启或系统刷新后自动把材质补写回去</small></div>
               <button class="switch" data-shell-toggle="tbWatch"><i></i></button>
             </div>
           </details>
@@ -721,15 +725,11 @@
         <!-- 14 同步到 Windows -->
         <div class="sec" data-sec="win" hidden>
           <h3>同步到 Windows 系统</h3>
-          <p class="muted">让 Windows 自己也跟着换：系统明暗、强调色、透明效果。只写当前用户设置，随时可还原。</p>
+          <p class="muted">这一页是<strong>唯一</strong>会改 Windows 本身的地方：系统明暗、强调色、透明效果。只写当前用户设置，随时可还原。应用自己的风格预设不会碰系统。</p>
           <div class="row toggle-row">
-            <div class="row-label"><strong>切换外观时同步系统</strong><small>点风格预设时，一并写入 Windows 设置</small></div>
-            <button class="switch" id="swSyncWin"><i></i></button>
-          </div>
-          <div class="row toggle-row">
-            <div class="row-label"><strong>系统明暗</strong><small>浅色 / 深色 / 跟随应用预设</small></div>
+            <div class="row-label"><strong>系统明暗</strong><small>不动系统 / 浅色 / 深色</small></div>
             <div class="seg inline" data-look="winTheme">
-              <button data-v="auto">跟随应用</button><button data-v="light">浅色</button><button data-v="dark">深色</button>
+              <button data-v="auto">不修改</button><button data-v="light">浅色</button><button data-v="dark">深色</button>
             </div>
           </div>
           <div class="row toggle-row">
@@ -766,8 +766,8 @@
 
         <!-- 16 美化方案 -->
         <div class="sec" data-sec="schemes" hidden>
-          <h3>美化方案记忆</h3>
-          <p class="muted">把当前外观保存成一套方案，随时一键切换。外观、Dock、图标、动效都会一起记住。</p>
+          <h3>桌面风格方案</h3>
+          <p class="muted">一键切换<strong>整个 Windows 桌面</strong>的风格：系统明暗、强调色、任务栏、开始菜单、桌面图标、右键样式、Dock 栏一起变。软件自身的预设只作配套视觉，<strong>不会隐藏任何按钮</strong>。</p>
           <div class="scheme-current" id="schemeCurrent"></div>
           <div class="row" style="margin-top:10px">
             <input class="txt" id="schemeName" placeholder="方案名称，如「工作专注」" maxlength="24" style="flex:1">
@@ -808,7 +808,7 @@
             <div>
               <h2>无限桌面 <span>InfiniteDesk</span></h2>
               <p>让 Windows 11 变成你想要的样子。</p>
-              <div class="about-meta"><span>版本 1.0.12</span><span>·</span><span>Windows 11 / 10 64 位</span><span>·</span><span>本地优先</span></div>
+              <div class="about-meta"><span>版本 1.0.15</span><span>·</span><span>Windows 11 / 10 64 位</span><span>·</span><span>本地优先</span></div>
             </div>
           </div>
 
@@ -873,7 +873,7 @@
               </div>
             </div>
           </div>
-          <p class="fineprint">© 2026 RoutineMiku · 无限桌面 InfiniteDesk 1.0.12 · 本页面所示商标归其各自所有者，仅作兼容性说明。</p>
+          <p class="fineprint">© 2026 RoutineMiku · 无限桌面 InfiniteDesk 1.0.15 · 本页面所示商标归其各自所有者，仅作兼容性说明。</p>
         </div>
 
       </div>
@@ -1166,7 +1166,7 @@
   <div class="ob-card">
     <div class="ob-logo"><img class="ob-mark" src="brand/infinitedesk-icon.svg" alt="InfiniteDesk" draggable="false"></div>
     <h1>无限桌面</h1>
-    <p>先选一种使用方式，之后随时可以在「设置 › 桌面磁贴 › 使用模式」里切换</p>
+    <p>把磁贴铺到桌面上，像桌面图标一样随手拖动、缩放、右键。随时可在磁贴菜单里「放到桌面」或「加入小组件」。</p>
     <div class="ob-modes">
       <button class="ob-mode" data-mode="desktop">
         <span class="ob-prev ob-prev-desktop"><i></i><i></i><i></i><i></i></span>
@@ -1174,14 +1174,8 @@
         <small>磁贴直接铺在桌面上，随手拖动、缩放、自动对齐</small>
         <em>自由布局 · 拖拽缩放 · 右键菜单</em>
       </button>
-      <button class="ob-mode" data-mode="inapp">
-        <span class="ob-prev ob-prev-inapp"><i></i><i></i><i></i><i></i></span>
-        <b>经典模式</b>
-        <small>磁贴收进「工作台」窗口，桌面只留壁纸和图标</small>
-        <em>集中展示 · 一键展开 · 桌面清爽</em>
-      </button>
     </div>
-    <div class="ob-foot">点任意一种即可开始</div>
+    <div class="ob-foot">点「磁贴模式」即可开始</div>
   </div>
 </div>
 
@@ -1230,6 +1224,7 @@
 <script src="tiles/custom/tile.js"></script>
 <!-- 启动 -->
 <script src="js/core/surface.js"></script>
+<script src="js/core/widget.js"></script>
 <script src="js/core/app.js"></script>
 </body>
 </html>
