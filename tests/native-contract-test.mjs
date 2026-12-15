@@ -353,6 +353,13 @@ t('startmenu: 圆角=default / 边框=auto 时不写 DWM 属性（保住系统�
   if (!/if \(\$applyBorder\)/.test(startmenuPs1)) return '边框仍然无条件写 DWMWA(34)';
   return true;
 });
+t('startmenu: 「全透明」档走亚克力模糊（透出底层应用），不是纯色渐变', () => {
+  const m = startmenuPs1.match(/'clear'\s*\{\s*return\s+(\d+)/);
+  if (!m) return 'Get-AccentState 里没有 clear 分支';
+  if (Number(m[1]) !== 4) return 'clear 映射到 ' + m[1] + '：只画纯色填充，看不到下层应用界面';
+  if (!/Style -eq 'clear'\)\s*\{[\s\S]{0,240}?0\.05/.test(startmenuPs1)) return 'clear 档没有按预览公式压低不透明度';
+  return true;
+});
 t('desktop: 有 AtDeskLevel 判据（不再只靠 Z 序猜桌面层级）', () => {
   const code = stripComments(desktopPs1);
   if (!/AtDeskLevel\s*\(IntPtr/.test(code)) return 'desktop.ps1 没有 AtDeskLevel：磁贴可能压在桌面图标上面';

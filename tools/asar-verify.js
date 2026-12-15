@@ -208,6 +208,7 @@ const checks = [
   ['startmenu.ps1: 「跟随系统」= noop（真什么都不做）', /\$noop\s*=/.test(startmenu) && /if \(\$noop\)\s*\{ return/.test(startmenu)],
   ['startmenu.ps1: 圆角=default 不写 DWMWA(33)', /if \(-not \$Reset -and \$Corner -ne 'default'\)/.test(startmenu)],
   ['startmenu.ps1: 边框=auto 不写 DWMWA(34)', /if \(\$applyBorder\)/.test(startmenu)],
+  ['startmenu.ps1: 全透明走亚克力模糊而非纯色渐变', /'clear'\s*\{\s*return\s+4/.test(stripComments(startmenu))],
 
   // ---- v1.0.6：磁贴真数据化 ----
   ['asar: 含 js/features/weather.js', has('js/features/weather.js')],
@@ -242,8 +243,8 @@ const checks = [
   ['index: 关于页隐私摘要与 PRIVACY 一致', /本地优先/.test(index) && !/不联网。/.test(index)],
 
   // ---- v1.0.7：第三批反馈的八条 ----
-  ['index: 版本号 1.0.15', /InfiniteDesk 1\.0\.15/.test(index)],
-  ['package: 版本号 1.0.15', pkg.version === '1.0.15'],
+  ['index: 版本号 1.0.16', /InfiniteDesk 1\.0\.16/.test(index)],
+  ['package: 版本号 1.0.16', pkg.version === '1.0.16'],
   // ① 排版：磁贴设置面板
   ['css: .tilepop 宽 360px（标签不再被压成竖排单字）', /\.tilepop\{[^}]*width:min\(360px/.test(css)],
   ['css: .tp-label 有 96px 下限 + .tp-row 可换行', /\.tp-label\{[^}]*min-width:96px/.test(css) && /\.tp-row\{[^}]*flex-wrap:wrap/.test(css)],
@@ -337,7 +338,7 @@ const checks = [
   ['index: 触边隐藏文案', /触边隐藏任务栏/.test(index)],
   ['store: 存档迁移到 shellV 3', /shellV < 3/.test(code(store))],
   ['panels: 全透明不再靠触边隐藏', !/tbAutoHide = \(sh\[k\] === 'full'\)/.test(code(panels))],
-  ['pkg: 版本 1.0.15', pkg.version === '1.0.15'],
+  ['pkg: 版本 1.0.16', pkg.version === '1.0.16'],
 
   // ⑧ v1.0.14：SlimTB 整条全透明 + 退出不还原
   ['main: 托管 SlimTB（slimPaths / startClearWatcher / stopClearWatcher）', /function slimPaths/.test(code(main)) && /function startClearWatcher/.test(code(main)) && /function stopClearWatcher/.test(code(main))],

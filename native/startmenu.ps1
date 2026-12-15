@@ -443,7 +443,10 @@ function Get-MenuWindows {
 function Get-AccentState([string]$s) {
   switch ($s) {
     'opaque'  { return 0 }
-    'clear'   { return 2 }
+    # v1.0.16：'clear'（全透明）以前错映射到 2(TRANSPARENTGRADIENT) ——
+    # 那只画一层带 alpha 的纯色，不模糊底层，看起来就是「纯色背景」。
+    # 要透出下层应用界面必须走 4(ACRYLICBLURBEHIND) 或 3(BLURBEHIND)。
+    'clear'   { return 4 }
     'blur'    { return 3 }
     'acrylic' { return 4 }
     default   { return -1 }   # system / mica：不动 ACCENT
@@ -455,6 +458,13 @@ function Apply-To($handles, [switch]$Reset) {
   $flags = if ($state -eq 3 -or $state -eq 4) { 2 } else { 0 }
   $a = [Math]::Max(0, [Math]::Min(255, $Alpha))
   if ($Reset -or $Style -eq 'opaque') { $a = 0 }
+  # 「全透明」档：滑条 62% 对应约 19% 的不透明度（与设置页预览 0.05+pct*0.22 一致），
+  # 亚克力负责背景模糊，底层应用画面透出来而不是被纯色盖住。
+  if (-not $Reset -and $Style -eq 'clear') {
+    $pct = $a / 255.0
+    $a = [int][Math]::Round((0.05 + $pct * 0.22) * 255)
+    if ($a -lt 8) { $a = 8 }
+  }
   $rgb = Convert-HexToRgb $Tint
   $color = ($a -shl 24) -bor ($rgb[2] -shl 16) -bor ($rgb[1] -shl 8) -bor $rgb[0]   # ABGR
 

@@ -3,7 +3,7 @@
 Windows 桌面美化 + 磁贴工作台。纯前端渲染，本地运行，不联网、不上传任何数据。
 
 - 作者：**RoutineMiku**（抖音 日常MIKU / 公众号 ACG日常）
-- 版本：1.0.15
+- 版本：1.0.16
 - 许可：见 [LICENSE.md](LICENSE.md)；隐私说明见 [PRIVACY.md](PRIVACY.md)；第三方组件见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
 
 ## 控制台与 Windows 桌面磁贴
@@ -382,6 +382,10 @@ set ELECTRON_RUN_AS_NODE=1 && node_modules\electron\dist\electron.exe tools\audi
 - 档位改名并做存档迁移：旧的 `off / blur / acrylic / clear` 自动映射到新的 `不透明 / 半透明 / 全透明`，老用户不用重设。
 - `SetWindowCompositionAttribute` 的 `ACCENT_POLICY` 降级为 Win10 / 早期 Win11 的兼容路径（24H2 上实测是空操作：rc=1 但像素不变）。
 - 常驻 watch 进程不再每 4 秒广播一次（首次 + 之后每 5 轮补一次），避免无谓的 shell 全局刷新。
+
+### v1.0.16（开始菜单背景透出底层应用 / 告别纯色）
+
+- **修复「开始菜单背景是纯色」**：方案里的「全透明」开始菜单档此前错映射到 `ACCENT_ENABLE_TRANSPARENTGRADIENT`（只画一层带 alpha 的纯色、不做背景模糊），而且不透明度直接用了滑条原始百分比，结果开始菜单被一整块浅色盖住、看不到后面的应用窗口。现在该档改走 `ACCENT_ENABLE_ACRYLICBLURBEHIND`（亚克力模糊），不透明度按设置页预览同一公式换算（滑条 62% ≈ 19% 着色），底层应用界面透出来并被模糊；「仿 macOS · 从容」「浮岛玻璃 · 晨曦」等内置方案随之恢复毛玻璃观感。
 
 ### v1.0.15（桌面风格方案 / 磁贴修复 / 音乐律动 / 删经典模式 / 强化小组件）
 
