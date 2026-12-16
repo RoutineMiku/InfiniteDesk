@@ -1,6 +1,6 @@
 # 隐私政策 · 无限桌面 InfiniteDesk
 
-最后更新：2026-12-05 ｜ 适用版本：1.0.11
+最后更新：2026-12-15 ｜ 适用版本：1.0.16
 
 ## 一句话说明
 
@@ -56,7 +56,7 @@
 | 视频壁纸文件 | 不复制，仅引用你选择的本地文件 | 播放壁纸 | 设置 › 恢复渐变壁纸 |
 | 文件管理器目录索引 | 本机 localStorage（虚拟索引与系统目录名） | 浏览、搜索、显示隐藏文件 | 应用内删除条目或清除应用数据 |
 
-上述数据不会被发送到任何服务器。卸载应用或清除应用数据即彻底删除。
+上述数据不会被发送到任何服务器。桌面版（含 Microsoft Store 版）的设置、磁贴布局、便签与索引保存在本机应用数据目录（`%APPDATA%\infinitedesk`，商店版由系统按应用包隔离管理），卸载应用或清除应用数据即彻底删除。
 
 ## 3. 文件访问
 
@@ -75,7 +75,8 @@
 桌面版的「开始菜单与任务栏」设置会做两类本机操作，全部由你主动点击触发：
 
 1. **任务栏材质**：调用系统合成接口给任务栏窗口设置模糊 / 亚克力 / 透明参数，只在内存中生效，不写任何文件，关闭材质或退出应用即恢复。
-2. **任务栏布局与开始菜单推荐区**：写入当前用户的注册表键（`HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced` 等），与系统「设置」应用写入的位置相同，可随时用「还原系统默认」清除。
+2. **任务栏布局与开始菜单推荐区**：写入当前用户的注册表键（`HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced` 等），与系统「设置」应用写入的位置相同，可随时用「还原系统默认」清除。美化方案一键切换时的明暗主题、强调色、桌面图标与右键菜单也写入同一组当前用户键值。
+3. **任务栏完全透明（「完全无压暗的透明」档）**：由应用内置的 SlimTB 组件（MIT 许可，见 `THIRD-PARTY-NOTICES.md`）在内存中把任务栏背景填充置空，让任务栏完全透出壁纸；不修改系统文件、不读取或上传任何数据，退出应用或切回其他档位即恢复。
 
 上述操作通过随应用附带的本地脚本执行，不联网、不上传、不需要管理员权限，也不读取你的个人文件。电源 / 锁屏按钮只在你点击并二次确认后调用系统命令。
 
@@ -87,14 +88,14 @@
 
 ## 6. 第三方
 
-本应用不内置任何第三方在线服务。唯一的例外是上面第 0 节列出的天气查询接口（`ipwho.is` / `ipapi.co` / `ipinfo.io` / `ip-api.com` / `api.bigdatacloud.net` / `api.open-meteo.com`），它们只在你使用天气磁贴时被访问，不带任何本地数据。若你在应用内点击外部链接（如作者主页），将跳转到系统浏览器，该网站的隐私实践由其自身政策约束。
+本应用不内置任何第三方在线服务或 SDK。仅有的对外请求已在第 0 节逐项列出：天气磁贴的定位与天气查询接口（`ipwho.is` / `ipapi.co` / `ipinfo.io` / `ip-api.com` / `api.bigdatacloud.net` / `api.open-meteo.com`），以及手动点击「在线查歌词」时的 `lrclib.net`；它们都只在你主动使用对应功能时才会访问，不带账号、设备标识或本地数据。若你在应用内点击外部链接（如作者主页），将跳转到系统浏览器，该网站的隐私实践由其自身政策约束。
 
 ## 7. 变更与联系
 
-政策更新会随应用版本发布并在本文件更新日期。隐私相关问题可通过「关于 › 找到我」中的微信公众号反馈。
+政策更新会随应用版本发布并在本文件更新日期。隐私相关问题可发送邮件至 `1565603866@qq.com`，或通过 [GitHub Issues](https://github.com/RoutineMiku/InfiniteDesk/issues) 反馈；也可通过「关于 › 找到我」中的微信公众号联系。
 
 ---
 
 # Privacy Policy (English Summary)
 
-InfiniteDesk runs entirely on your device, with one exception: the clock/weather tile fetches real weather from public, key-free services (ipwho.is, ipapi.co, ipinfo.io, ip-api.com, api.bigdatacloud.net, api.open-meteo.com). Those requests carry only a coarse location (or a city name you type) and never any local data, device identifier, or account information. Apart from that, the app does not connect to the internet, does not collect telemetry, and does not upload your files. Layout settings and note text are stored in local storage; file bytes you drop onto tiles are stored in a local IndexedDB database and can be cleared in-app. Files are only accessed when you explicitly drag, pick, or save them. The music tile's "now playing" detection reads the titles of visible top-level windows locally to identify a playing track — this never leaves the machine. No third-party analytics, ads, or crash-reporting SDKs are included.
+InfiniteDesk runs entirely on your device, with two narrow, user-triggered exceptions: the clock/weather tile fetches real weather from public, key-free services (ipwho.is, ipapi.co, ipinfo.io, ip-api.com, api.bigdatacloud.net, api.open-meteo.com), sending only a coarse location (or a city name you type); and the music tile's optional "look up lyrics online" action queries lrclib.net with only the current track title and artist name. Neither request carries any local data, device identifier, or account information. Apart from these, the app does not connect to the internet, does not collect telemetry, and does not upload your files. Layout settings and note text are stored in local storage; file bytes you drop onto tiles are stored in a local IndexedDB database and can be cleared in-app. Files are only accessed when you explicitly drag, pick, or save them. The music tile's "now playing" detection reads the titles of visible top-level windows locally to identify a playing track — this never leaves the machine. System appearance options write only current-user settings (the same HKCU keys used by Windows Settings) and can be reset in-app; the optional fully transparent taskbar uses the bundled MIT-licensed SlimTB component to clear the taskbar background in memory only, without modifying system files. No third-party analytics, ads, or crash-reporting SDKs are included.

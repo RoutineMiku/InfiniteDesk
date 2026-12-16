@@ -1,10 +1,20 @@
 # 无限桌面 InfiniteDesk
 
-Windows 桌面美化 + 磁贴工作台。纯前端渲染，本地运行，不联网、不上传任何数据。
+Windows 桌面美化 + 磁贴工作台。纯前端渲染，本地运行，无需账号，不上传用户数据；联网仅限时钟天气查询与可选的在线歌词查询，详情见 [PRIVACY.md](PRIVACY.md)。
 
-- 作者：**RoutineMiku**（抖音 日常MIKU / 公众号 ACG日常）
+> **English overview:** InfiniteDesk is a Windows desktop personalization and tile-workspace app: taskbar transparency and layout, Start menu styling, themes and accent colors, Windows desktop tiles, widgets, file tools and more. It runs locally with no account and no telemetry. Support: 1565603866@qq.com · Privacy Policy: [PRIVACY.md](PRIVACY.md).
+
+- 作者 / Developer：**RoutineMiku**（抖音 日常MIKU / 公众号 ACG日常）
 - 版本：1.0.16
 - 许可：见 [LICENSE.md](LICENSE.md)；隐私说明见 [PRIVACY.md](PRIVACY.md)；第三方组件见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
+
+## 官方链接与支持 / Official & Support
+
+- 开发者网站 / Website：<https://github.com/RoutineMiku/InfiniteDesk>
+- 支持邮箱 / Support email：<1565603866@qq.com>
+- 问题反馈 / Issues：<https://github.com/RoutineMiku/InfiniteDesk/issues>
+- 隐私政策 / Privacy Policy：<https://github.com/RoutineMiku/InfiniteDesk/blob/main/PRIVACY.md>
+- 更新记录：<https://github.com/RoutineMiku/InfiniteDesk/releases>
 
 ## 控制台与 Windows 桌面磁贴
 
