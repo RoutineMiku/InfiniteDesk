@@ -16,6 +16,21 @@ Windows 桌面美化 + 磁贴工作台。纯前端渲染，本地运行，无需
 - 隐私政策 / Privacy Policy：<https://github.com/RoutineMiku/InfiniteDesk/blob/main/PRIVACY.md>
 - 更新记录：<https://github.com/RoutineMiku/InfiniteDesk/releases>
 
+## 系统修改范围（仅当前用户 HKCU）
+
+所有系统级美化只写当前用户注册表（`HKCU`），与 Windows「设置」写入的位置相同；不写 `HKLM`，不需要管理员权限，不安装服务或驱动，不修改系统文件。修改前会备份原值，可在应用内一键还原。
+
+| 功能 | 注册表位置（均为 HKCU） |
+| --- | --- |
+| 任务栏布局、系统托盘、开始菜单推荐区 | `Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced` |
+| 任务栏透明、明暗主题、强调色 | `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`、`...\Explorer\Accent`、`...\DWM` |
+| 经典右键菜单 | `Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}` |
+| 桌面图标大小 | `Software\Microsoft\Windows\Shell\Bags\1\Desktop` |
+| 输入法布局 | `Software\Microsoft\InputMethod\Settings\CHS`、`Software\Microsoft\CTF\SortOrder` |
+| 还原备份 | `Software\InfiniteDesk\Backup` |
+
+> Microsoft Store 版（MSIX）如需这些设置立即对 Explorer 生效，需要声明受限能力 `unvirtualizedResources` 并关闭注册表写入虚拟化，否则写入会被重定向到应用私有 hive，Explorer 读不到。详见 [PRIVACY.md](PRIVACY.md) 与上架认证说明。
+
 ## 控制台与 Windows 桌面磁贴
 
 
