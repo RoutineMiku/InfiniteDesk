@@ -951,6 +951,10 @@ function start() {
     });
     t('filemgr: 打开时预热系统右键宿主', () => /ctxMenu\(\{ warm: true \}\)/.test(String(w.FileMgr.open)));
 
+    t('v1.0.24: 视频进度原地更新磁贴（不整颗重建）', () => /paintTile\(true\)/.test(String(w.VideoPlayer.notifyTiles)));
+    t('v1.0.24: 文件夹磁贴有添加应用按钮', () => /data-f-addapp/.test(String(w.TileKit.defs.folder.render)));
+    t('v1.0.24: 桌面应用可打开 VPN 面板', () => /key === 'vpn'/.test(String(w.Apps.open)));
+
     const fail = results.filter(r => !r.ok);
     document.getElementById('out').innerHTML = results.map(r =>
       `<li class="${r.ok ? 'ok' : 'no'}">${r.ok ? 'PASS' : 'FAIL'} · ${r.name}${r.msg ? ' — ' + r.msg : ''}</li>`

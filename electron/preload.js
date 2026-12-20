@@ -109,6 +109,8 @@ contextBridge.exposeInMainWorld('InfiniteDeskBridge', {
     launchApp: target => ipcRenderer.invoke('system:launchapp', target),
     /** 全量已安装应用（UWP + Win32），供大文件夹磁贴归类 */
     appList: () => ipcRenderer.invoke('system:applist'),
+    /** 文件关联：{action:'status'|'set'|'remove'|'removeall', kind:'video'|'archive'} */
+    fileAssoc: opts => ipcRenderer.invoke('system:fileassoc', opts || {}),
     /** 本机磁盘容量（此电脑磁贴「磁盘信息」模式用）。
         主进程一直有 system:disks 这个 IPC，但之前漏了桥 —— 磁贴永远拿不到磁盘。 */
     disks: () => ipcRenderer.invoke('system:disks'),

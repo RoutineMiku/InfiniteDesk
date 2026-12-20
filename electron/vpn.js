@@ -735,12 +735,19 @@ module.exports = function registerVpnIpc(ipcMain, opts) {
       if (!url) return fail('请填写订阅链接');
       if (!/^https?:\/\//i.test(url)) return fail('订阅链接只支持 http / https 协议');
     } else {
+      /* v1.0.24：文件对话框已经把内容读出来了，而且前端会先解析一遍。
+         以前这里无视 content、强制按 path 再读一次，某些路径（临时目录 /
+         特殊字符 / 文件已被移动）fs.existsSync 失败，界面就变成「添加 yml 没反应」。
+         现在内容优先：有 content 直接用，没 content 才回退按路径读。 */
+      const hasContent = typeof payload.content === 'string' && payload.content.length > 0;
       const p = String((payload && payload.path) || '').trim();
-      if (!p) return fail('请先选择配置文件');
-      if (!fs.existsSync(p)) return fail('配置文件不存在');
+      if (!hasContent && !p) return fail('请先选择配置文件');
+      if (!hasContent && !fs.existsSync(p)) return fail('配置文件不存在');
     }
 
-    const src = await fetchProfileSource({ type, url: payload && payload.url, path: payload && payload.path });
+    const src = (type === 'file' && typeof payload.content === 'string' && payload.content.length)
+      ? ok({ text: payload.content, suggestedName: path.basename(String(payload.path || name || 'config.yml')).replace(/\.(ya?ml|txt|conf)$/i, '') })
+      : await fetchProfileSource({ type, url: payload && payload.url, path: payload && payload.path });
     if (!src.ok) return src;
 
     const parsed = parseConfigText(src.text);
@@ -1439,14 +1446,23 @@ module.exports = function registerVpnIpc(ipcMain, opts) {
     }
   });
 
-  ipcMain.handle('vpn:file:pick', async () => {
+  ipcMain.handle('vpn:file:pick', async (e) => {
     try {
       if (!dialog || typeof dialog.showOpenDialog !== 'function') return fail('文件对话框不可用');
-      const res = await dialog.showOpenDialog({
+      /* 不传 parent 时，从独立 VPN 窗格（?popup=vpn）点「添加 yml 文件」
+         对话框可能被主窗口盖住甚至不弹，用户看到的就是「点了没反应」。
+         这里从发请求的窗口拿父窗，并临时把它提到前台。 */
+      const BW = require('electron').BrowserWindow;
+      const sender = e && e.sender ? BW.fromWebContents(e.sender) : null;
+      const parent = sender && !sender.isDestroyed() ? sender : null;
+      if (parent) { try { parent.focus(); } catch (err) { /* 忽略 */ } }
+      const dialogOpts = {
         title: '选择配置文件',
         properties: ['openFile'],
-        filters: [{ name: '配置文件', extensions: ['yml', 'yaml', 'txt'] }]
-      });
+        filters: [{ name: '配置文件', extensions: ['yml', 'yaml', 'txt', 'conf'] }]
+      };
+      if (parent) dialogOpts.parent = parent;
+      const res = await dialog.showOpenDialog(dialogOpts);
       if (!res || res.canceled || !res.filePaths || !res.filePaths.length) {
         return fail('已取消选择');
       }

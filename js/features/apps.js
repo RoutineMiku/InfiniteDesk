@@ -289,6 +289,9 @@
       if (key === 'archive' && global.Archiver) return Archiver.open();
       if (key === 'tools' && global.Toolbox) return Toolbox.open('b64');
       if (key === 'trash' && global.Panels) return Panels.openTrashWindow();
+      /* v1.0.24：桌面应用里的「网络 VPN」之前没有分支，点了直接掉到
+         B.system.open(key)（system:open 只认系统入口白名单），所以毫无反应。 */
+      if (key === 'vpn' && global.VPN) return VPN.open();
       if (key === 'music') {
         if (global.Panels) Panels.openSettings('tiles');
         if (global.Tiles && Tiles.refreshTile) Tiles.refreshTile('music');

@@ -5,7 +5,7 @@ Windows 桌面美化 + 磁贴工作台。纯前端渲染，本地运行，无需
 > **English overview:** InfiniteDesk is a Windows desktop personalization and tile-workspace app: taskbar transparency and layout, Start menu styling, themes and accent colors, Windows desktop tiles, widgets, file tools and more. It runs locally with no account and no telemetry. Support: 1565603866@qq.com · Privacy Policy: [PRIVACY.md](PRIVACY.md).
 
 - 作者 / Developer：**RoutineMiku**（抖音 日常MIKU / 公众号 ACG日常）
-- 版本：1.0.23
+- 版本：1.0.24
 - 许可：见 [LICENSE.md](LICENSE.md)；隐私说明见 [PRIVACY.md](PRIVACY.md)；第三方组件见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
 
 ## 官方链接与支持 / Official & Support
@@ -493,6 +493,16 @@ set ELECTRON_RUN_AS_NODE=1 && node_modules\electron\dist\electron.exe tools\audi
 - **删掉上一版的假小组件**：v1.0.13 那个「磁贴加入小组件 → 挂在任务栏小组件按钮上方弹出玻璃面板」是自绘窗口，**并不是 Windows 小组件板**，面板样式也与系统小组件完全不同，容易被误认为已经接进系统。现已连根拔除：删掉 `js/core/widget.js`、磁贴菜单的「加入小组件」入口、`?widget=1` 宿主窗口分支、`widget:*` IPC、`taskbar.ps1 -Action widgetrect` 与整套 `.widget-mode` 样式。任务栏的「小组件按钮」开关（系统自带的天气/资讯入口）保留不动 —— 那是真功能。
 - **同时放弃 PWA/Edge 路线**：PWA 路线要求公网可安装的端点，且与 MSIX 包身份无法集成，对本场景工程上不可行。（不是「官方已弃用」——官方文档至今仍在维护那一页，别乱说。）
 - **删除开机引导**：首次启动那个「无限桌面 · 磁贴模式」引导页整体移除（HTML / JS / CSS / `onboarded` 设置项 / 菜单入口），启动后直接进控制面板。
+
+### v1.0.24（视频时间戳 / VPN yml / 系统打开方式 / 文件夹应用 / 磁贴刷新）
+
+- **视频播放器：缓存加载与时间戳跳转更快**：播放进度以前每 2 秒就写进整个应用状态（`Store.save`），一次要序列化全部磁贴、文件夹、方案数据，还会通过跨窗口同步把桌面上所有磁贴重建一遍。现在进度写进独立的轻量存储，只在真正切剧集 / 关闭时落盘；拖动进度条跳转时提前开启缓冲提示并复用 `preload=auto`，跳到未缓冲的位置不再「卡半拍」。
+- **网络 VPN：添加 yml 文件不再没反应**：文件对话框现在绑定发起请求的那个窗格为父窗口并前置（从独立 VPN 窗格点按钮时，对话框不会再被主窗口盖住）；添加配置时优先使用对话框已经读到的内容，不再强行按路径重读一遍 —— 避免了「文件明明选了，却提示配置文件不存在 / 点了没反应」。
+- **桌面应用栏目：网络 VPN 可以打开了**：应用列表里的「网络 VPN」入口和深链 `?popup=vpn` 之前没有对应的打开分支，点了没有任何反应；现在都能直接拉起 VPN 窗格。
+- **视频 / 解压缩可作为系统打开方式**：设置 → 文件与解压 新增「系统打开方式」，可以把无限桌面登记为 21 种视频格式与 6 种压缩格式的打开方式，也可以随时撤销。只写当前用户的注册表，不需要管理员权限；Windows 不允许程序静默改默认程序，最后一步在系统的「打开方式 → 选择其他应用」里点一次「始终使用此应用」即可。
+- **文件夹磁贴：添加应用与双击启动**：小文件夹磁贴以前只能靠拖 `.lnk` 才能放应用，没有可见入口；现在磁贴右上角有「添加应用」按钮，和展板共用本机应用选择器。双击应用条目的去重逻辑改为「同一条目正在启动时才忽略」，不再用 350ms 时间窗吞掉启动，解决了「双击打不开」。
+- **桌面磁贴疯狂刷新已修复**：播放状态广播、播放进度写入、跨窗口状态同步以前都会触发整颗磁贴重建（`Tiles.refreshTile` / `mountAll`），播放时桌面看着像在疯狂刷新，还会打断拖放。现在视频磁贴只原地更新数字与图标；跨窗口同步只在磁贴 / 布局 / 主题真正变化时才重建。实测写入播放进度后磁贴 DOM 节点保持不变。
+- **更新版本号**：1.0.24；样式版本 `app.css?v=135`。
 
 ### v1.0.23（文件管理器系统封面 / 内部文件原生右键）
 

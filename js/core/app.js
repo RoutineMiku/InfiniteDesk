@@ -411,6 +411,7 @@
     else if (pop === 'archive' && global.Archiver) Archiver.open(q.get('path') || null);
     else if (pop === 'tools' && global.Toolbox) Toolbox.open(q.get('tool') || 'b64');
     else if (pop === 'trash') Panels.openTrashWindow();
+    else if (pop === 'vpn' && global.VPN) VPN.open();
     else if (pop === 'video' && global.VideoPlayer) {
       let vp = q.get('path') || '';
       try { vp = vp ? decodeURIComponent(vp) : ''; } catch (e) { /* 保持原样 */ }
@@ -699,14 +700,31 @@
     if (Surface.syncAuto) Surface.syncAuto();
   }
 
-  /* 磁贴层窗口 / 弹窗改了磁贴数据时（storage 事件），这边跟着刷新并同步磁贴层 */
+  /* 磁贴层窗口 / 弹窗改了磁贴数据时（storage 事件），这边跟着刷新并同步磁贴层。
+     v1.0.24：以前任意一次 state 写入都 mountAll() 全量重建所有磁贴。
+     播放器每 2 秒写一次播放进度（saveTime → Store.save），于是桌面上所有
+     磁贴每两秒被拆掉重建一遍 —— 这就是「磁贴疯狂刷新 / 跳动」的根因。
+     现在先比对磁贴与布局相关的切片，没变就只更新内存里的 state，不碰 DOM。 */
   function bindTileSync() {
+    const tileSig = () => {
+      const s = Store.state || {};
+      try {
+        return JSON.stringify([s.tiles, s.folders, s.settings && s.settings.mode,
+          s.settings && s.settings.preset, s.settings && s.settings.accent,
+          s.settings && s.settings.fxLevel, s.settings && s.settings.fxEnter,
+          s.settings && s.settings.tileStyle]);
+      } catch (e) { return ''; }
+    };
+    let last = tileSig();
     window.addEventListener('storage', e => {
       if (e.key !== 'infinitedesk.state.v1') return;
       clearTimeout(syncSurfaceAuto._t);
       syncSurfaceAuto._t = setTimeout(() => {
         try {
           Store.load();
+          const sig = tileSig();
+          if (sig === last) return;   /* 只是播放进度 / 统计之类，别重建磁贴 */
+          last = sig;
           Tiles.mountAll();
           syncSurfaceAuto();
         } catch (err) { /* 解析失败保持原样 */ }

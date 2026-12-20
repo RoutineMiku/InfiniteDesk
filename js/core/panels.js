@@ -2155,6 +2155,35 @@
         });
       }
 
+      /* 系统打开方式：登记 / 撤销文件关联 */
+      const faBridge = () => window.InfiniteDeskBridge && window.InfiniteDeskBridge.system
+        && window.InfiniteDeskBridge.system.fileAssoc;
+      const paintFileAssoc = async () => {
+        const set = await faBridge()?.({ action: 'status' });
+        for (const kind of ['video', 'archive']) {
+          const el = $(kind === 'video' ? '#faVideoState' : '#faArchiveState');
+          if (!el) continue;
+          const st = set && set[kind];
+          if (!set || set.ok === false) { el.textContent = T('桌面版可查看本机状态'); continue; }
+          el.textContent = st && st.registered
+            ? T('已登记 · 关联 ') + st.linked + '/' + st.extensions + T(' 种扩展名')
+            : T('未登记 · 可在右键「打开方式」里选它');
+        }
+      };
+      if (faBridge()) paintFileAssoc();
+      document.addEventListener('click', async e => {
+        const btn = e.target.closest('#settings [data-fa]');
+        if (!btn) return;
+        e.preventDefault();
+        const fn = faBridge();
+        if (!fn) { toast(T('需要桌面版才能设置系统打开方式'), 'warn'); return; }
+        btn.disabled = true;
+        const r = await fn({ action: btn.dataset.fa, kind: btn.dataset.faKind });
+        btn.disabled = false;
+        toast(r && r.ok ? T('已更新系统打开方式') : ((r && r.error) || T('操作失败')), r && r.ok ? '' : 'warn');
+        paintFileAssoc();
+      });
+
       /* 专注模式：隐藏 Windows 任务栏，Esc / 再点一次恢复 */
       const swFocus = $('#swFocus');
       const bridge_onFocusState = () => {

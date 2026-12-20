@@ -291,12 +291,28 @@
        两个窗口（控制面板 / 桌面层）共用同一个 localStorage，
        一边改了磁贴，另一边收 storage 事件后重新读一遍。 */
     bindSync() {
+      /* v1.0.24：只有磁贴 / 布局 / 主题相关字段变了才重建 DOM。
+         播放器的播放进度每 2 秒写一次 state，以前会让整个桌面层把磁贴
+         全量重挂一遍，看上去像「疯狂刷新」，还会打断正在进行的拖放。 */
+      const tileSig = () => {
+        const s = Store.state || {};
+        try {
+          return JSON.stringify([s.tiles, s.folders, s.settings && s.settings.mode,
+            s.settings && s.settings.preset, s.settings && s.settings.accent,
+            s.settings && s.settings.fxLevel, s.settings && s.settings.fxEnter,
+            s.settings && s.settings.tileStyle, s.settings && s.settings.wallpaper]);
+        } catch (e) { return ''; }
+      };
+      let last = tileSig();
       window.addEventListener('storage', e => {
         if (e.key !== KEY) return;
         clearTimeout(this._syncT);
-        this._syncT =         setTimeout(() => {
+        this._syncT = setTimeout(() => {
           try {
             Store.load();
+            const sig = tileSig();
+            if (sig === last) return;
+            last = sig;
             if (global.Panels && Panels.applyAll) Panels.applyAll();
             if (global.Panels && Panels.applyWall) Panels.applyWall();
             Tiles.mountAll();

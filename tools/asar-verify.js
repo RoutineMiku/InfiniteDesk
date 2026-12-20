@@ -394,7 +394,7 @@ const checks = [
 
   // ⑨ v1.0.15：文件夹磁贴双击 / 音乐律动 / 系统级桌面风格方案 / 仿macOS / 删经典模式 / 真小组件
   ['folder/tile: 双击应用不弹文件夹窗口（data-app 在 dblclick 里被拦）', /closest\('\[data-app\]'\)\)\s*\{\s*e\.stopPropagation\(\); e\.preventDefault\(\)/.test(code(folderTile)) && /closest\('\[data-app\]'\)\) return;/.test(code(folderTile))],
-  ['folder/tile: 应用单击启动带去重', /lastLaunch/.test(code(folderTile)) && /now - lastLaunch < 350/.test(code(folderTile))],
+  ['folder/tile: 应用单击启动（v1.0.24 改为按启动中去重，不再吞双击）', /Folder\.launch\(app\)/.test(code(folderTile)) && /launchApp\._busy/.test(code(folderTile))],
   ['filetiles: addApp 真实目标读 r.target（非 r.real）', /real = r\.target \|\| ''/.test(code(filetiles))],
   ['music/tile: 律动特效四档', /\['bars', 'ripple', 'halo', 'spin'\]/.test(code(musicTile)) && /fx-\$\{fx\}/.test(code(musicTile))],
   ['tilemenu: 音乐磁贴律动特效选项', /musicFx/.test(code(tilemenu)) && /\{ v: 'ripple', n: '涟漪' \}/.test(code(tilemenu))],
@@ -506,6 +506,16 @@ const checks = [
   ['filemgr: 预览面板也显示系统封面', /thumb:\s*t\.data/.test(code(filemgr)) && /res\.thumb\s*\n\s*\?/.test(code(filemgr))],
   ['ctxmenu: 宿主就绪握手 + 打开时预热（消除首次约 1s 编译等待）', /\{"ready":true\}/.test(code(read('native/ctxmenu.ps1'))) && /opts\.warm === true/.test(code(main)) && /ctxMenu\(\{ warm: true \}\)/.test(code(filemgr))],
   ['ctxmenu: Shell 动词执行完再泵消息、最后才销毁宿主窗口', (() => { const s = code(read('native/ctxmenu.ps1')); return /Pump\(220\)/.test(s) && /InvokeCommand\(ref ici\)/.test(s) && s.indexOf('InvokeCommand(ref ici)') < s.indexOf('DestroyWindow(own)'); })()],
+  // ⑭ v1.0.24：视频时间戳/缓存 / VPN yml / 系统打开方式 / 文件夹应用 / 磁贴刷新
+  ['native: 随包带上文件关联宿主 fileassoc.ps1', has('native/fileassoc.ps1') && fs.existsSync(path.join(UNPACKED, 'native', 'fileassoc.ps1'))],
+  ['main: 文件关联 IPC 仅登记打开方式（OpenWithProgids）', /ipcMain\.handle\('system:fileassoc'/.test(code(main)) && /OpenWithProgids/.test(code(read('native/fileassoc.ps1'))) && /SHChangeNotify/.test(code(read('native/fileassoc.ps1')))],
+  ['preload + 设置面板: 系统打开方式可登记 / 撤销', /fileAssoc:/.test(code(preload)) && /data-fa=/.test(read('index.html'))],
+  ['video: 进度写独立轻量 key（不再每次全量 Store.save）', /TIMESKEY = 'infinitedesk\.video\.times'/.test(code(read('js/features/video.js'))) && /localStorage\.setItem\(TIMESKEY/.test(code(read('js/features/video.js')))],
+  ['video: 磁贴原地更新、不再整颗刷新', /notifyTiles\(\)\s*\{\s*this\.paintTile\(true\)/.test(code(read('js/features/video.js')))],
+  ['app/surface: 跨窗口同步只在磁贴数据变化时重建', /tileSig/.test(code(app)) && /tileSig/.test(code(read('js/core/surface.js'))) && /sig === last/.test(code(app)) && /sig === last/.test(code(read('js/core/surface.js')))],
+  ['apps/vpn: 桌面应用与深链都能打开 VPN 面板', /key === 'vpn' && global\.VPN/.test(code(read('js/features/apps.js'))) && /pop === 'vpn' && global\.VPN/.test(code(app))],
+  ['vpn: yml 文件添加内容优先 + 文件对话框带 parent', /payload\.content/.test(code(read('electron/vpn.js'))) && /dialogOpts\.parent = parent/.test(code(read('electron/vpn.js')))],
+  ['folder: 小文件夹磁贴有添加应用按钮且双击启动去抖', /data-f-addapp/.test(code(read('tiles/folder/tile.js'))) && /launchApp\._busy/.test(code(read('tiles/folder/tile.js')))],
 ];
 let bad = 0;
 for (const [name, ok] of checks) {

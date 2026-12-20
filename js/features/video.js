@@ -52,8 +52,15 @@
   /* 跨窗口播放状态（独立播放窗格 ↔ 桌面磁贴层共用一份 localStorage）：
      桌面层没有真正在播的 <video>，磁贴靠这条轻量广播显示「播放中 / 进度 / 图标」 */
   const PLAYKEY = 'infinitedesk.video.play';
+  /* v1.0.24：播放进度单独存一个轻量 key。以前每 2 秒 saveTime() 都调用
+     Store.save() 把整个 state（磁贴、文件夹、方案…）序列化一遍，既慢又会
+     触发其它窗口的 storage 同步全量重建磁贴。 */
+  const TIMESKEY = 'infinitedesk.video.times';
   function readPlay() {
     try { return JSON.parse(localStorage.getItem(PLAYKEY) || 'null'); } catch (e) { return null; }
+  }
+  function readTimes() {
+    try { return JSON.parse(localStorage.getItem(TIMESKEY) || 'null'); } catch (e) { return null; }
   }
 
   function vidState() {
@@ -62,6 +69,11 @@
     if (!Array.isArray(s.list)) s.list = [];
     if (!Array.isArray(s.folders)) s.folders = [];
     if (!s.times || typeof s.times !== 'object') s.times = {};
+    /* 老版本把进度写进 state；新版写独立 key。首次读时合并进来，避免丢进度 */
+    const savedTimes = readTimes();
+    if (savedTimes && typeof savedTimes === 'object') {
+      for (const k in savedTimes) if (!(k in s.times)) s.times[k] = savedTimes[k];
+    }
     if (!Number.isFinite(s.index)) s.index = -1;
     return s;
   }
@@ -905,7 +917,8 @@
       if (!force && now - this._savingAt < 2000) return;
       this._savingAt = now;
       if (isFinite(v.currentTime) && v.currentTime > 1) s.times[cur.path] = Math.round(v.currentTime);
-      Store.save();
+      /* 轻量写：只存进度表，不碰整个 state（避免跨窗口重建磁贴） */
+      try { localStorage.setItem(TIMESKEY, JSON.stringify(s.times)); } catch (e) { /* 忽略 */ }
     },
 
     /* ---------------- 界面刷新 ---------------- */
@@ -1036,31 +1049,45 @@
       }).join('');
     },
 
-    /** 同步磁贴上的进度 / 歌名 / 按钮（页面里所有视频磁贴） */
+    /** 同步磁贴上的进度 / 歌名 / 按钮（页面里所有视频磁贴）
+        v1.0.24：以前这里对每颗视频磁贴调 Tiles.refreshTile() —— 那会把整颗
+       磁贴 innerHTML 换掉并重新绑定事件。播放时 play / playing / pause / timeupdate
+       都会触发，桌面层看着就是「磁贴疯狂刷新 / 跳动」，还会打断正在进行的拖放。
+       现在只原地改几个数字和 class，节点身份不变。 */
     notifyTiles() {
-      if (global.Tiles && typeof Tiles.refreshTile === 'function') {
-        (Store.state.tiles || []).filter(t => t.type === 'video').forEach(t => Tiles.refreshTile(t.id));
-      }
-      this.paintTile();
+      this.paintTile(true);
     },
 
-    paintTile() {
+    paintTile(force) {
       const now = Date.now();
-      if (now - this._tileAt < 180) return;
+      if (!force && now - this._tileAt < 180) return;
       this._tileAt = now;
       const inf = this.info();
+      const pct = inf.duration > 0 ? Math.max(0, Math.min(100, (inf.time / inf.duration) * 100)) : 0;
       document.querySelectorAll('[data-vid-prog]').forEach(el => {
-        const pct = inf.duration > 0 ? Math.max(0, Math.min(100, (inf.time / inf.duration) * 100)) : 0;
-        el.style.width = pct + '%';
+        if (el.style.width !== pct + '%') el.style.width = pct + '%';
       });
-      document.querySelectorAll('[data-vid-cur]').forEach(el => { el.textContent = fmtTime(inf.time); });
-      document.querySelectorAll('[data-vid-dur]').forEach(el => { el.textContent = fmtTime(inf.duration); });
+      const cur = fmtTime(inf.time), dur = fmtTime(inf.duration);
+      document.querySelectorAll('[data-vid-cur]').forEach(el => { if (el.textContent !== cur) el.textContent = cur; });
+      document.querySelectorAll('[data-vid-dur]').forEach(el => { if (el.textContent !== dur) el.textContent = dur; });
+      const icon = inf.playing ? '#i-pause' : '#i-play';
       document.querySelectorAll('[data-vid-playicon]').forEach(el => {
-        el.setAttribute('href', inf.playing ? '#i-pause' : '#i-play');
+        if (el.getAttribute('href') !== icon) el.setAttribute('href', icon);
       });
+      const badge = inf.has ? (inf.playing ? '播放中' : '已暂停') : '本地播放';
       document.querySelectorAll('[data-vid-badge]').forEach(el => {
-        el.textContent = inf.has ? (inf.playing ? '播放中' : '已暂停') : '本地播放';
+        if (el.textContent !== badge) el.textContent = badge;
         el.classList.toggle('live', inf.playing);
+      });
+      document.querySelectorAll('.tv-screen').forEach(el => {
+        el.classList.toggle('playing', !!inf.playing);
+      });
+      document.querySelectorAll('.tv-name').forEach(el => {
+        if (el.textContent !== inf.name) el.textContent = inf.name;
+      });
+      document.querySelectorAll('.tv-count').forEach(el => {
+        const txt = inf.count > 1 ? `${(inf.index >= 0 ? inf.index : 0) + 1} / ${inf.count}` : '';
+        if (el.textContent !== txt) el.textContent = txt;
       });
     },
 
@@ -1104,7 +1131,7 @@
         const s = vidState();
         const cur = s.list[s.index];
         if (cur && cur.path) delete s.times[cur.path];
-        Store.save();
+        try { localStorage.setItem(TIMESKEY, JSON.stringify(s.times)); } catch (e) { /* 忽略 */ }
         this.next(true);
       });
       v.addEventListener('error', () => {
@@ -1228,7 +1255,27 @@
         };
         const commit = ratio => {
           const v = this.v();
-          if (v && v.duration) { try { v.currentTime = ratio * v.duration; } catch (e) { /* 忽略 */ } }
+          if (!v || !v.duration) return;
+          const target = Math.max(0, Math.min(v.duration - 0.05, ratio * v.duration));
+          try {
+            /* v1.0.24：先估一下这段有没有缓存。跳到没缓冲的位置时，
+               Chromium 会重开一个 range 请求，直接设 currentTime 会卡半拍；
+               preload=auto + 提前给个缓冲提示，体感上快很多。 */
+            if (v.preload !== 'auto') v.preload = 'auto';
+            this.setBuffering(true, '定位中…');
+            v.currentTime = target;
+            /* 目标已落在已缓冲区间就立刻收起提示（seeked 有时不触发） */
+            setTimeout(() => {
+              try {
+                const b = v.buffered;
+                for (let i = 0; i < b.length; i++) {
+                  if (target >= b.start(i) - 0.5 && target <= b.end(i) + 0.5) {
+                    this.setBuffering(false); return;
+                  }
+                }
+              } catch (e) { /* 忽略 */ }
+            }, 220);
+          } catch (e) { this.setBuffering(false); }
         };
         seek.addEventListener('pointerdown', e => {
           e.preventDefault();

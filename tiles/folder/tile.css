@@ -33,6 +33,17 @@
 .fg-item .ic{ width:14px; height:14px; color:var(--accent); opacity:.8; }
 .fg-item span{ max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 [data-preset="neon"] .fg-item{ background:rgba(255,255,255,.06); }
+/* v1.0.24：文件夹磁贴的「添加应用」按钮（贴着磁贴右上角，不抢拖放） */
+.tf-addapp{
+  width:22px; height:22px; flex:none; margin-left:2px; display:grid; place-items:center;
+  border:1px solid rgba(255,255,255,.6); border-radius:7px; cursor:pointer;
+  background:rgba(255,255,255,.42); color:var(--ink-3); padding:0;
+  opacity:.7; transition:opacity .15s, background .15s, transform .15s;
+}
+.tf-addapp:hover{ opacity:1; background:rgba(255,255,255,.72); color:var(--accent); transform:translateY(-1px); }
+.tf-addapp .ic{ width:13px; height:13px; }
+[data-preset="neon"] .tf-addapp{ background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.14); color:#CDC7E6; }
+[data-preset="neon"] .tf-addapp:hover{ background:rgba(255,255,255,.16); color:#A5B4FC; }
 /* ============================================================
    文件夹视图 / 强制结束占用 / 音源输入 / 法律信息
    ============================================================ */
@@ -40,6 +51,10 @@
 .t-folder.v-list, .t-folder.v-grid{ flex-direction:column; align-items:stretch; gap:7px; }
 /* v1.0.21：右上角给「磁贴设置点」留位，右上角那叠文件不再被小圆点压住 */
 .tf-top{ display:flex; align-items:center; gap:12px; min-width:0; width:100%; padding-right: var(--tile-dot-reserve); }
+/* 添加应用按钮要出现在设置点左侧，不能被 --tile-dot-reserve 顶出去 */
+.tf-top .tf-addapp{ margin-left:auto; }
+.tf-top .tf-pile + .tf-addapp{ margin-left:2px; }
+.tf-top .tf-pile{ margin-left:auto; }
 .tf-top .tf-meta{ flex:1; min-width:0; }
 .tf-top .tf-pile{ margin-left:auto; flex:none; }
 .t-folder.v-list .tf-icon, .t-folder.v-grid .tf-icon{ width:34px; height:34px; border-radius:10px; }

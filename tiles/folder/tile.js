@@ -27,6 +27,9 @@
             <div class="tf-sub">${I18N.lang() === 'en-US' ? `${items.length + apps.length} items` : `${items.length + apps.length} 个项目`} · ${fmtSize(total)}</div>
           </div>
           <div class="tf-pile"><span></span><span></span><span></span></div>
+          <button class="tf-addapp" data-f-addapp title="${I18N.lang() === 'en-US' ? 'Add an app' : '添加应用'}" aria-label="${I18N.lang() === 'en-US' ? 'Add an app' : '添加应用'}" data-dot-skip>
+            <svg class="ic"><use href="#i-apps"/></svg>
+          </button>
         </div>`;
 
       const appIcon = a => a.icon
@@ -66,6 +69,21 @@
     },
     bind(el, t) {
       FileDrop.bindDrop(el, files => Folder.add(t.id, files));
+      /* v1.0.24：小文件夹磁贴以前只能靠拖 .lnk 才能放应用，没有可见入口；
+         用户反馈「添加应用双击打不开」。这里补一个显式按钮，
+         走和大文件夹展板同一个应用选择器。 */
+      const addBtn = el.querySelector('[data-f-addapp]');
+      if (addBtn) {
+        addBtn.addEventListener('pointerdown', e => e.stopPropagation());
+        addBtn.addEventListener('click', async e => {
+          e.stopPropagation();
+          e.preventDefault();
+          const app = await Folder.pickApp();
+          if (!app) return;
+          const ok = await Folder.addApp(t.id, app);
+          toast(ok ? '已加入「' + app.name + '」' : '这个应用已经在文件夹里了', ok ? '' : 'warn');
+        });
+      }
       /* 点应用条目 → 真的启动它。
          v1.0.14：以前这里虽然 stopPropagation 了 click，但 open() 绑在
          dblclick 上，双击应用条目时两个事件都触发 —— 表现为「双击打不开
@@ -78,13 +96,18 @@
         const a = e.target.closest('[data-app]');
         if (!a) return false;
         e.stopPropagation();
-        const now = Date.now();
-        if (now - lastLaunch < 350) return true;   /* 双击的第二下忽略 */
-        lastLaunch = now;
+        e.preventDefault();
+        /* v1.0.24：不再用 350ms 时间窗吞掉双击的第二下 ——
+           有些机器上两次 click 间隔超过 350ms，结果一次都没启动成功，
+           看起来就是「双击打不开」。同一颗条目正在启动时才去重。 */
+        if (launchApp._busy) return true;
+        launchApp._busy = true;
         const app = (Folder.apps(t.id))[+a.dataset.app];
-        if (!app) return true;
-        const ok = await Folder.launch(app);
-        if (!ok) toast('没能启动「' + app.name + '」', 'warn');
+        if (!app) { launchApp._busy = false; return true; }
+        try {
+          const ok = await Folder.launch(app);
+          if (!ok) toast('没能启动「' + app.name + '」', 'warn');
+        } finally { launchApp._busy = false; }
         return true;
       };
       el.addEventListener('click', launchApp);
@@ -113,6 +136,7 @@
 
       el.addEventListener(t.openMode === 'single' ? 'click' : 'dblclick', e => {
         if (e.target.closest('[data-dot]')) return;
+        if (e.target.closest('[data-f-addapp]')) return;
         if (e.target.closest('[data-app]')) return;  /* 应用条目只启动应用，不开文件夹窗口 */
         if (down && (Math.abs(e.clientX - down.x) > 4 || Math.abs(e.clientY - down.y) > 4)) return;
         open();

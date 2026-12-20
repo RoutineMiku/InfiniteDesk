@@ -2061,6 +2061,26 @@ ipcMain.handle('system:open', (_e, id) => {
   if (exe) args.push('-App', exe);
   return runPS('system.ps1', args, 10000);
 });
+/* ---------- 文件关联：把视频 / 解压缩登记为系统「打开方式」 ----------
+   Windows 8+ 的 UserChoice 有哈希保护，程序不能静默改默认关联；
+   这里只是把 InfiniteDesk 的 ProgID 写进 HKCU\Software\Classes 与各扩展名的
+   OpenWithProgids，让用户在系统「打开方式」里能选到我们。 */
+ipcMain.handle('system:fileassoc', (_e, opts = {}) => {
+  const action = ['status', 'set', 'remove', 'removeall'].includes(opts.action) ? opts.action : 'status';
+  const kind = opts.kind === 'archive' ? 'archive' : 'video';
+  if (action === 'set' && !app.isPackaged) {
+    return { ok: false, error: '需要在打包后的 InfiniteDesk 里注册（开发模式的可执行文件是 Electron）' };
+  }
+  const args = ['-Action', action];
+  if (action === 'set' || action === 'remove') args.push('-Kind', kind);
+  if (action === 'set') {
+    const exe = app.getPath('exe');
+    if (!exe) return { ok: false, error: 'no-exe' };
+    args.push('-App', exe);
+  }
+  return runPS('fileassoc.ps1', args, 15000);
+});
+
 /* 本机音乐软件：检测（Win32 + UWP）与一键启动 */
 ipcMain.handle('system:musicapps', () => runPS('system.ps1', ['-Action', 'musicapps'], 15000));
 /* 当前正在播放的曲目：优先 WinRT 的 GSMTC 会话（system.ps1 里实现），
