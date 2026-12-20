@@ -56,6 +56,8 @@ contextBridge.exposeInMainWorld('InfiniteDeskBridge', {
     list: p => ipcRenderer.invoke('fs:list', p),
     search: opts => ipcRenderer.invoke('fs:search', opts || {}),
     preview: p => ipcRenderer.invoke('fs:preview', p),
+    /** Windows Shell 封面（资源管理器同款缩略图 / 文件类型图标）：p, size=128|192|256 */
+    thumb: (p, size) => ipcRenderer.invoke('fs:thumb', p, size),
     open: p => ipcRenderer.invoke('fs:open', p),
     reveal: p => ipcRenderer.invoke('fs:reveal', p),
     mkdir: (dir, name) => ipcRenderer.invoke('fs:mkdir', dir, name),

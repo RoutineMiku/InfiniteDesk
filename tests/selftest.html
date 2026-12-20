@@ -937,6 +937,20 @@ function start() {
     t('tiles: 控制面板隐藏宿主下 mountAll 默认跳过（force 显式放行）', () =>
       /hiddenHost/.test(String(w.Tiles.mountAll)) && /force !== true/.test(String(w.Tiles.mountAll)));
 
+    t('filemgr: 每个文件取系统封面（可见区排队 + 有限并发）', () => {
+      const src = String(w.FileMgr.thumbOne) + String(w.FileMgr.ensureThumbIO) + String(w.FileMgr.loadThumbs);
+      return /FS\.thumb\(p, 128\)/.test(src) && /IntersectionObserver/.test(src) &&
+        /data-thumb/.test(String(w.FileMgr.renderBody));
+    });
+    t('filemgr: 预览面板显示系统封面且封面样式已注册', () => {
+      const cssText = Array.from(d.styleSheets).flatMap(ss => {
+        try { return Array.from(ss.cssRules).map(r => r.cssText); } catch (e) { return []; }
+      }).join('\n');
+      return /res\.thumb/.test(String(w.FileMgr.renderPrev)) && /\.fm-thumb\s*\{/.test(cssText) &&
+        /\.fm-card-ic\.thumbed\s*\{/.test(cssText);
+    });
+    t('filemgr: 打开时预热系统右键宿主', () => /ctxMenu\(\{ warm: true \}\)/.test(String(w.FileMgr.open)));
+
     const fail = results.filter(r => !r.ok);
     document.getElementById('out').innerHTML = results.map(r =>
       `<li class="${r.ok ? 'ok' : 'no'}">${r.ok ? 'PASS' : 'FAIL'} · ${r.name}${r.msg ? ' — ' + r.msg : ''}</li>`

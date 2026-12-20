@@ -71,6 +71,13 @@
     /* ---------------- 打开 / 关闭 ---------------- */
     async open(target = 'root') {
       $('#fmwin').classList.add('open');
+      /* 预热系统右键菜单宿主：首次 Add-Type 编译约 1s，提前跑掉，用户真正右键时立即弹出 */
+      try {
+        if (B && B.system && typeof B.system.ctxMenu === 'function') {
+          const w = B.system.ctxMenu({ warm: true });
+          if (w && typeof w.catch === 'function') w.catch(() => {});
+        }
+      } catch (e) { /* 忽略 */ }
       if (!FS) return this.vopen(target);
       if (typeof target === 'string' && target.startsWith('tile:')) return this.vopen(target);
 
@@ -592,7 +599,7 @@
         body.className = 'fm-body grid';
         body.innerHTML = `<div class="fm-grid">${items.map(n => {
           const k = n.isDir ? 'folder' : kindOfName(n.name);
-          const thumb = (!n.isDir && k === 'image') ? ` data-thumb="${esc(n.path)}"` : '';
+          const thumb = !n.isDir ? ` data-thumb="${esc(n.path)}" data-thumb-k="${esc(String(n.mtime || 0) + ':' + (n.size || 0))}"` : '';
           return `
           <div class="fm-card ${this.sel === n.path ? 'sel' : ''} ${n.hidden ? 'dim' : ''}" data-node="${esc(n.path)}" data-dir="${n.isDir ? 1 : 0}">
             <span class="fm-card-ic ${k}"${thumb}>
@@ -614,7 +621,7 @@
           </div>
           ${items.map(n => {
             const k = n.isDir ? 'folder' : kindOfName(n.name);
-            const thumb = (!n.isDir && k === 'image') ? ` data-thumb="${esc(n.path)}"` : '';
+            const thumb = !n.isDir ? ` data-thumb="${esc(n.path)}" data-thumb-k="${esc(String(n.mtime || 0) + ':' + (n.size || 0))}"` : '';
             return `
           <div class="fm-row ${this.sel === n.path ? 'sel' : ''} ${n.hidden ? 'dim' : ''}" data-node="${esc(n.path)}" data-dir="${n.isDir ? 1 : 0}">
             <span class="fm-ic ${k}"${thumb}>
@@ -630,35 +637,78 @@
       }
     },
 
-    /* ---------------- 图片缩略图 ---------------- */
+    /* ---------------- 文件封面（Windows Shell 缩略图） ----------------
+       每个文件都取资源管理器同款封面：图片 / 视频 / PDF / Office 是真实缩略图，
+       其它类型退回系统文件类型图标（由 native/thumbs.ps1 提供，主进程缓存）。
+       用 IntersectionObserver 只给滚动到可见区域附近的条目排队，滚动时再加载，
+       这样大文件夹不会在打开瞬间一口气取上百张图。 */
     _thumbCache: new Map(),
+    _thumbIO: null,
+    _thumbQ: [],
+    _thumbRuns: 0,
 
-    async loadThumbs() {
+    ensureThumbIO() {
+      if (this._thumbIO || typeof IntersectionObserver === 'undefined') return this._thumbIO;
+      this._thumbIO = new IntersectionObserver(entries => {
+        for (const en of entries) {
+          if (!en.isIntersecting) continue;
+          this._thumbIO.unobserve(en.target);
+          this._thumbQ.push(en.target);
+        }
+        this.pumpThumbs();
+      }, { root: null, rootMargin: '160px 0px' });
+      return this._thumbIO;
+    },
+
+    loadThumbs() {
       const body = $('#fmBody');
       if (!body || !FS) return;
-      const els = [...body.querySelectorAll('[data-thumb]')].filter(el => !el.dataset.thumbDone).slice(0, 60);
-      if (!els.length) return;
-      let idx = 0;
-      const worker = async () => {
-        while (idx < els.length) {
-          const el = els[idx++];
-          const p = el.dataset.thumb;
-          let url = this._thumbCache.get(p);
-          if (url === undefined) {
-            let r = null;
-            try { r = await FS.preview(p); } catch (e) { /* 忽略 */ }
-            url = (r && r.ok && r.kind === 'image' && r.data) ? r.data : '';
-            if (this._thumbCache.size < 400) this._thumbCache.set(p, url);
+      const io = this.ensureThumbIO();
+      const els = [...body.querySelectorAll('[data-thumb]:not([data-thumb-queued])')];
+      for (const el of els) {
+        el.dataset.thumbQueued = '1';
+        if (io) io.observe(el);
+        else this._thumbQ.push(el);
+      }
+      if (!io) this.pumpThumbs();
+    },
+
+    pumpThumbs() {
+      const MAX = 6;
+      while (this._thumbRuns < MAX && this._thumbQ.length) {
+        const el = this._thumbQ.shift();
+        if (!el || !el.isConnected) continue;
+        this._thumbRuns++;
+        this.thumbOne(el).catch(() => {}).then(() => {
+          this._thumbRuns--;
+          this.pumpThumbs();
+        });
+      }
+    },
+
+    async thumbOne(el) {
+      const p = el.dataset.thumb;
+      const k = p + '|' + (el.dataset.thumbK || '');
+      let url = this._thumbCache.get(k);
+      if (url === undefined) {
+        let r = null;
+        try {
+          if (FS && typeof FS.thumb === 'function') r = await FS.thumb(p, 128);
+          /* 旧主进程 / 浏览器环境没有 fs:thumb 时，图片退回读原图 */
+          if ((!r || !r.ok) && /\.(png|jpe?g|gif|webp|bmp|svg|ico)$/i.test(p)) {
+            r = await FS.preview(p);
+            if (r && r.kind === 'image') r = { ok: true, data: r.data };
           }
-          if (!el.isConnected) continue;
-          el.dataset.thumbDone = '1';
-          if (url) {
-            el.innerHTML = `<img class="fm-thumb" src="${url}" alt="">`;
-            el.classList.add('thumbed');
-          }
-        }
-      };
-      await Promise.all([worker(), worker(), worker(), worker()]);
+        } catch (e) { /* 忽略 */ }
+        url = (r && r.ok && r.data) ? r.data : '';
+        if (this._thumbCache.size < 500) this._thumbCache.set(k, url);
+      }
+      if (!el.isConnected) return;
+      el.dataset.thumbDone = '1';
+      if (url) {
+        el.innerHTML = `<img class="fm-thumb" src="${url}" alt="">`;
+        el.classList.add('thumbed');
+      }
     },
 
     renderFoot() {
@@ -718,6 +768,17 @@
           }
         } catch (err) { /* 列表失败就保留普通预览 */ }
       }
+      /* 其它类型（PDF / 文档 / 视频 / 程序…）：预览面板也显示系统封面，
+         没有缩略图时保留原来的文件图标占位 */
+      if (!this.isArchive(path) && r && r.ok && r.kind === 'other' && FS && typeof FS.thumb === 'function') {
+        try {
+          const t = await FS.thumb(path, 192);
+          if (t && t.ok && t.data && this.pv && this.pv.item.path === path) {
+            this.pv.res = Object.assign({}, r, { thumb: t.data });
+            this.renderPrev();
+          }
+        } catch (err) { /* 忽略 */ }
+      }
     },
 
     renderPrev() {
@@ -747,7 +808,9 @@
       } else if (kind === 'toolarge') {
         view = `<div class="pv-empty">${I18N.t('文件太大，不在这里预览')}</div>`;
       } else if (kind === 'other') {
-        view = `<div class="pv-thumb"><svg class="ic" style="width:38px;height:38px;color:var(--ink-3)"><use href="#i-file"/></svg></div>`;
+        view = res.thumb
+          ? `<div class="pv-thumb"><img src="${res.thumb}" alt=""></div>`
+          : `<div class="pv-thumb"><svg class="ic" style="width:38px;height:38px;color:var(--ink-3)"><use href="#i-file"/></svg></div>`;
       } else if (kind === 'archive') {
         const ents = (res.entries || []).slice(0, 12);
         view = `<div class="pv-arch">

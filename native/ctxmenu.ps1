@@ -100,6 +100,10 @@ public static class IdCtxMenu
     [DllImport("user32.dll")]
     private static extern bool PeekMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint wRemoveMsg);
     [DllImport("user32.dll")]
+    private static extern bool TranslateMessage(ref MSG lpMsg);
+    [DllImport("user32.dll")]
+    private static extern IntPtr DispatchMessage(ref MSG lpMsg);
+    [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
     [DllImport("user32.dll")]
     private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
@@ -126,6 +130,22 @@ public static class IdCtxMenu
     private static string Esc(string s)
     {
         return (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", " ").Replace("\n", " ");
+    }
+
+    /* 给异步 Shell 动词（打开属性页 / 复制路径 / 第三方压缩扩展）一点消息处理时间 */
+    private static void Pump(int ms)
+    {
+        MSG m;
+        int start = Environment.TickCount;
+        while (unchecked(Environment.TickCount - start) < ms)
+        {
+            while (PeekMessage(out m, IntPtr.Zero, 0, 0, 1))
+            {
+                TranslateMessage(ref m);
+                DispatchMessage(ref m);
+            }
+            System.Threading.Thread.Sleep(8);
+        }
     }
 
     private static int ShowWithContextMenu(IContextMenu cm, IntPtr hwnd, uint flags, out int items)
@@ -163,11 +183,10 @@ public static class IdCtxMenu
             MSG mm;
             PeekMessage(out mm, IntPtr.Zero, 0, 0, 0);
             int cmd = TrackPopupMenuEx(hMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.X, pt.Y, owner, IntPtr.Zero);
-            if (prev != IntPtr.Zero && prev != owner) {
-                PostMessage(owner, 0x0000, IntPtr.Zero, IntPtr.Zero);
-                SetForegroundWindow(prev);
-            }
-            if (own != IntPtr.Zero) DestroyWindow(own);
+            /* 执行选中的 Shell 动词。早期版本先 DestroyWindow(own) 再 InvokeCommand，
+               等于把已经销毁的 HWND 当父窗口交给系统动词 / 第三方扩展 ——
+               菜单能弹出来，但「属性 / 打开方式 / 压缩到… / 复制为路径」等经常没反应。
+               现在宿主窗口先保持存活，命令执行完并泵一小段消息后再恢复前台、销毁。 */
             if (cmd > 0)
             {
                 CMINVOKECOMMANDINFO ici = new CMINVOKECOMMANDINFO();
@@ -181,9 +200,13 @@ public static class IdCtxMenu
                 ici.dwHotKey = 0;
                 ici.hIcon = IntPtr.Zero;
                 cm.InvokeCommand(ref ici);
-                return cmd;
+                Pump(220);
             }
-            return 0;
+            if (prev != IntPtr.Zero && prev != owner) {
+                SetForegroundWindow(prev);
+            }
+            if (own != IntPtr.Zero) DestroyWindow(own);
+            return cmd > 0 ? cmd : 0;
         }
         finally
         {
@@ -260,8 +283,10 @@ public static class IdCtxMenu
 "@
 
 if ($Serve) {
-  $stdin = [Console]::In
   $stdout = [Console]::Out
+  $stdout.WriteLine('{"ready":true}')
+  $stdout.Flush()
+  $stdin = [Console]::In
   while ($null -ne ($line = $stdin.ReadLine())) {
     $t = $line.Trim()
     if (-not $t) { continue }

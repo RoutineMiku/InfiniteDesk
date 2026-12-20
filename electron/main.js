@@ -1786,11 +1786,21 @@ ipcMain.handle('native:fonts', async (_e, opts = {}) => {
 let ctxProc = null;
 let ctxSeq = 0;
 let ctxBuf = '';
+let ctxReady = false;
+let ctxWaiters = [];
 const ctxPending = new Map();
+
+function ctxFlushWaiters(err) {
+  const ws = ctxWaiters;
+  ctxWaiters = [];
+  for (const fn of ws) { try { fn(err || null); } catch (e) { /* 忽略 */ } }
+}
 
 function stopCtxHelper() {
   const p = ctxProc;
   ctxProc = null;
+  ctxReady = false;
+  ctxFlushWaiters({ ok: false, error: 'helper-stopped' });
   if (p) { try { p.kill(); } catch (e) { /* 已退出 */ } }
   for (const [, pend] of ctxPending) {
     clearTimeout(pend.timer);
@@ -1811,6 +1821,7 @@ function ensureCtxHelper() {
   } catch (e) { return null; }
   ctxProc = p;
   ctxBuf = '';
+  ctxReady = false;
   p.stdout.setEncoding('utf8');
   p.stdout.on('data', chunk => {
     ctxBuf += chunk;
@@ -1821,6 +1832,11 @@ function ensureCtxHelper() {
       if (!t) continue;
       let msg = null;
       try { msg = JSON.parse(t); } catch (e) { continue; }
+      /* Add-Type 编译完成信号：预热的宿主就绪后，排队的右键立刻发出 */
+      if (msg.ready === true) {
+        if (ctxProc === p) { ctxReady = true; ctxFlushWaiters(null); }
+        continue;
+      }
       const pend = ctxPending.get(msg.id);
       if (!pend) continue;
       ctxPending.delete(msg.id);
@@ -1829,9 +1845,11 @@ function ensureCtxHelper() {
     }
   });
   p.stderr.on('data', () => { /* 忽略脚本诊断输出 */ });
-  p.on('error', () => { if (ctxProc === p) ctxProc = null; });
+  p.on('error', () => {
+    if (ctxProc === p) { ctxProc = null; ctxReady = false; ctxFlushWaiters({ ok: false, error: 'spawn-failed' }); }
+  });
   p.on('exit', () => {
-    if (ctxProc === p) ctxProc = null;
+    if (ctxProc === p) { ctxProc = null; ctxReady = false; ctxFlushWaiters({ ok: false, error: 'helper-exit' }); }
     for (const [id, pend] of ctxPending) {
       ctxPending.delete(id);
       clearTimeout(pend.timer);
@@ -1842,12 +1860,20 @@ function ensureCtxHelper() {
 }
 
 ipcMain.handle('shell:ctxmenu', async (e, opts = {}) => {
+  /* warm：文件管理器打开时先预热宿主（首次 Add-Type 编译约 1s），
+     这样用户真正右键时菜单是立刻弹出来的，而不是点了没反应。 */
+  if (opts && opts.warm === true) {
+    ensureCtxHelper();
+    return { ok: true, warm: true };
+  }
   const target = String(opts.path || '');
   if (!target || target.length > 4096 || target.includes('\0')) return { ok: false, error: 'bad-path' };
   try { if (!fs.existsSync(target)) return { ok: false, error: 'not-found' }; }
   catch (err) { return { ok: false, error: 'bad-path' }; }
   const helper = ensureCtxHelper();
   if (!helper || !helper.stdin || !helper.stdin.writable) return { ok: false, error: 'no-helper' };
+  /* 同一时间只弹一个系统菜单：菜单开着时再右键直接忽略，避免关掉第一个后第二个又冒出来 */
+  if (ctxPending.size > 0) return { ok: true, cmd: 0, busy: true };
   const sender = BrowserWindow.fromWebContents(e.sender);
   let hwnd = '0';
   try {
@@ -1856,21 +1882,39 @@ ipcMain.handle('shell:ctxmenu', async (e, opts = {}) => {
     else if (buf && buf.length >= 4) hwnd = String(buf.readUInt32LE(0));
   } catch (err) { /* 用前景窗口 */ }
   const id = ++ctxSeq;
+  const payload = JSON.stringify({ id, path: target, background: opts.background === true, hwnd });
   return new Promise(resolve => {
+    const send = () => {
+      if (!ctxProc || !ctxProc.stdin || !ctxProc.stdin.writable) { resolve({ ok: false, error: 'no-helper' }); return; }
+      const timer = setTimeout(() => {
+        ctxPending.delete(id);
+        /* 菜单长时间没返回：某个 Shell 扩展可能卡死，重启宿主，下次右键重新来 */
+        if (ctxProc === helper) stopCtxHelper();
+        resolve({ ok: false, error: 'timeout' });
+      }, 10 * 60 * 1000);
+      if (timer.unref) timer.unref();
+      ctxPending.set(id, { resolve, timer });
+      try { ctxProc.stdin.write(payload + '\n'); }
+      catch (err) {
+        ctxPending.delete(id);
+        clearTimeout(timer);
+        resolve({ ok: false, error: 'write-failed' });
+      }
+    };
+    if (ctxReady) { send(); return; }
+    /* 首次右键时宿主可能还在编译 C#：等它就绪（正常 <1.5s），超时就回退应用内菜单 */
+    let settled = false;
     const timer = setTimeout(() => {
-      ctxPending.delete(id);
-      resolve({ ok: false, error: 'timeout' });
-    }, 10 * 60 * 1000);
-    ctxPending.set(id, { resolve, timer });
-    try {
-      helper.stdin.write(JSON.stringify({
-        id, path: target, background: opts.background === true, hwnd
-      }) + '\n');
-    } catch (err) {
-      ctxPending.delete(id);
+      if (settled) return;
+      settled = true;
+      resolve({ ok: false, error: 'helper-timeout' });
+    }, 3000);
+    ctxWaiters.push(err => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
-      resolve({ ok: false, error: 'write-failed' });
-    }
+      if (err) resolve(err); else send();
+    });
   });
 });
 
@@ -1972,6 +2016,7 @@ ipcMain.handle('native:startmenu', async (_e, opts = {}) => {
 
 app.on('will-quit', stopStartMenuWatcher);
 app.on('will-quit', stopCtxHelper);
+app.on('will-quit', stopThumbHelper);
 
 /* ---------- v1.0.21 网络 VPN：订阅 / 配置 / 内核 / 系统代理 ----------
    VPN 后端是一个独立模块（electron/vpn.js），这里只做挂载与退出清理。
@@ -2501,6 +2546,149 @@ ipcMain.handle('fs:search', async (_e, opts = {}) => {
     truncated: out.length >= limit || Date.now() - started > budget,
     ms: Date.now() - started
   };
+});
+
+/* ---------- 文件封面：Windows Shell 缩略图（IShellItemImageFactory） ----------
+   文件管理器里每个文件都显示资源管理器那样的封面（图片 / 视频 / PDF / Office
+   文档是真实缩略图，其余文件退回系统文件类型图标）。宿主是 native/thumbs.ps1
+   -Serve：首次请求时启动并编译一次 C#，之后每行 "id\t尺寸\t路径" 并发取图，
+   回一行 JSON（dataURL PNG）。主进程做 400 条 LRU 缓存 + 并发去重，
+   宿主空闲 45 秒自动退出把 PowerShell 的内存还给系统。 */
+let thumbProc = null;
+let thumbSeq = 0;
+let thumbBuf = '';
+let thumbIdleT = null;
+let thumbCache = new Map();          // key -> dataURL
+const thumbPending = new Map();      // id -> { resolve, timer }
+const thumbInflight = new Map();     // key -> Promise
+
+function stopThumbHelper() {
+  const p = thumbProc;
+  thumbProc = null;
+  thumbBuf = '';
+  if (thumbIdleT) { clearTimeout(thumbIdleT); thumbIdleT = null; }
+  if (p) { try { p.kill(); } catch (e) { /* 已退出 */ } }
+  for (const [, pend] of thumbPending) {
+    clearTimeout(pend.timer);
+    try { pend.resolve({ ok: false, error: 'helper-stopped' }); } catch (e) { /* 忽略 */ }
+  }
+  thumbPending.clear();
+}
+
+function scheduleThumbIdle() {
+  if (thumbIdleT) clearTimeout(thumbIdleT);
+  thumbIdleT = setTimeout(() => {
+    thumbIdleT = null;
+    if (thumbPending.size === 0) stopThumbHelper();
+  }, 45 * 1000);
+  if (thumbIdleT.unref) thumbIdleT.unref();
+}
+
+function ensureThumbHelper() {
+  if (thumbIdleT) { clearTimeout(thumbIdleT); thumbIdleT = null; }
+  if (thumbProc && !thumbProc.killed && thumbProc.exitCode === null) return thumbProc;
+  if (!PS) return null;
+  const file = path.join(NATIVE_DIR, 'thumbs.ps1');
+  if (!fs.existsSync(file)) return null;
+  let p;
+  try {
+    p = spawn(PS, ['-NoProfile', '-NonInteractive', '-Sta', '-ExecutionPolicy', 'Bypass', '-File', file, '-Serve', '-Size', '128'],
+      { windowsHide: true });
+  } catch (e) { return null; }
+  thumbProc = p;
+  thumbBuf = '';
+  p.stdout.setEncoding('utf8');
+  p.stdout.on('data', chunk => {
+    thumbBuf += chunk;
+    const lines = thumbBuf.split(/\r?\n/);
+    thumbBuf = lines.pop() || '';
+    for (const line of lines) {
+      const t = line.trim();
+      if (!t) continue;
+      let msg = null;
+      try { msg = JSON.parse(t); } catch (e) { continue; }
+      const pend = thumbPending.get(msg.id);
+      if (!pend) continue;
+      thumbPending.delete(msg.id);
+      clearTimeout(pend.timer);
+      if (msg.ok && typeof msg.data === 'string' && msg.data.indexOf('data:image/') === 0) {
+        pend.resolve({ ok: true, data: msg.data });
+      } else {
+        pend.resolve({ ok: false, error: msg.error || 'no-image' });
+      }
+    }
+  });
+  p.stderr.on('data', () => { /* 忽略脚本诊断输出 */ });
+  p.on('error', () => { if (thumbProc === p) thumbProc = null; });
+  p.on('exit', () => {
+    if (thumbProc === p) { thumbProc = null; thumbBuf = ''; }
+    for (const [id, pend] of thumbPending) {
+      thumbPending.delete(id);
+      clearTimeout(pend.timer);
+      try { pend.resolve({ ok: false, error: 'helper-exit' }); } catch (e) { /* 忽略 */ }
+    }
+  });
+  return p;
+}
+
+function shellThumb(file, px) {
+  const proc = ensureThumbHelper();
+  if (!proc || !proc.stdin || !proc.stdin.writable) return Promise.resolve({ ok: false, error: 'no-helper' });
+  const id = ++thumbSeq;
+  return new Promise(resolve => {
+    const timer = setTimeout(() => {
+      thumbPending.delete(id);
+      /* 某个 Shell 缩略图扩展卡住：重启宿主，别让后面所有封面都被堵住 */
+      if (thumbProc === proc) stopThumbHelper();
+      resolve({ ok: false, error: 'timeout' });
+    }, 15000);
+    if (timer.unref) timer.unref();
+    thumbPending.set(id, { resolve, timer });
+    try {
+      proc.stdin.write(id + '\t' + px + '\t' + file + '\n');
+    } catch (e) {
+      thumbPending.delete(id);
+      clearTimeout(timer);
+      resolve({ ok: false, error: 'write-failed' });
+    }
+  });
+}
+
+ipcMain.handle('fs:thumb', async (_e, p, size) => {
+  const file = absPath(p);
+  if (!file) return { ok: false, error: 'bad-path' };
+  const px = size === 256 ? 256 : (size === 192 ? 192 : 128);
+  let st = null;
+  try { st = await fsp.stat(file); } catch (e) { return { ok: false, error: 'missing' }; }
+  if (st.isDirectory()) return { ok: false, error: 'dir' };
+  const key = px + '|' + file.toLowerCase() + '|' + Math.round(st.mtimeMs) + '|' + st.size;
+  const hit = thumbCache.get(key);
+  if (hit) {
+    /* LRU：命中后挪到队尾 */
+    thumbCache.delete(key);
+    thumbCache.set(key, hit);
+    return { ok: true, data: hit, cached: true };
+  }
+  if (thumbInflight.has(key)) return thumbInflight.get(key);
+  const job = (async () => {
+    const r = await shellThumb(file, px);
+    if (r.ok && typeof r.data === 'string') {
+      if (thumbCache.size >= 400) {
+        const first = thumbCache.keys().next().value;
+        if (first !== undefined) thumbCache.delete(first);
+      }
+      thumbCache.set(key, r.data);
+      return { ok: true, data: r.data };
+    }
+    return { ok: false, error: r.error || 'no-image' };
+  })();
+  thumbInflight.set(key, job);
+  try {
+    return await job;
+  } finally {
+    thumbInflight.delete(key);
+    scheduleThumbIdle();
+  }
 });
 
 ipcMain.handle('fs:preview', async (_e, p) => {

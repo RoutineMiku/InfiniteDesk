@@ -5,7 +5,7 @@ Windows 桌面美化 + 磁贴工作台。纯前端渲染，本地运行，无需
 > **English overview:** InfiniteDesk is a Windows desktop personalization and tile-workspace app: taskbar transparency and layout, Start menu styling, themes and accent colors, Windows desktop tiles, widgets, file tools and more. It runs locally with no account and no telemetry. Support: 1565603866@qq.com · Privacy Policy: [PRIVACY.md](PRIVACY.md).
 
 - 作者 / Developer：**RoutineMiku**（抖音 日常MIKU / 公众号 ACG日常）
-- 版本：1.0.22
+- 版本：1.0.23
 - 许可：见 [LICENSE.md](LICENSE.md)；隐私说明见 [PRIVACY.md](PRIVACY.md)；第三方组件见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
 
 ## 官方链接与支持 / Official & Support
@@ -493,6 +493,12 @@ set ELECTRON_RUN_AS_NODE=1 && node_modules\electron\dist\electron.exe tools\audi
 - **删掉上一版的假小组件**：v1.0.13 那个「磁贴加入小组件 → 挂在任务栏小组件按钮上方弹出玻璃面板」是自绘窗口，**并不是 Windows 小组件板**，面板样式也与系统小组件完全不同，容易被误认为已经接进系统。现已连根拔除：删掉 `js/core/widget.js`、磁贴菜单的「加入小组件」入口、`?widget=1` 宿主窗口分支、`widget:*` IPC、`taskbar.ps1 -Action widgetrect` 与整套 `.widget-mode` 样式。任务栏的「小组件按钮」开关（系统自带的天气/资讯入口）保留不动 —— 那是真功能。
 - **同时放弃 PWA/Edge 路线**：PWA 路线要求公网可安装的端点，且与 MSIX 包身份无法集成，对本场景工程上不可行。（不是「官方已弃用」——官方文档至今仍在维护那一页，别乱说。）
 - **删除开机引导**：首次启动那个「无限桌面 · 磁贴模式」引导页整体移除（HTML / JS / CSS / `onboarded` 设置项 / 菜单入口），启动后直接进控制面板。
+
+### v1.0.23（文件管理器系统封面 / 内部文件原生右键）
+
+- **文件管理器里每个文件都显示封面**：原先只有图片文件在预览面板里读原图，网格和列表里所有文件都只有一个通用图标。现在通过新的 `native/thumbs.ps1` 宿主调用 Windows Shell 的 `IShellItemImageFactory`，显示与资源管理器相同的封面：图片、视频、PDF、Office 文档是真实缩略图，其它文件（程序、压缩包、文本、各种文档）退回系统文件类型图标；文件夹仍保持原来的文件夹图标。主进程做 400 条 LRU 缓存、相同文件并发去重，宿主空闲 45 秒自动退出；渲染层用 `IntersectionObserver` 只给滚动到可见区域附近的文件排队，最多 6 个并发，大文件夹不会在打开瞬间一口气取上百张图。右侧预览面板里非文本 / 非图片文件也改为显示系统封面。
+- **文件管理器内部文件的右键改成真正的 Windows 系统右键**：原先只能弹出应用自己画的菜单，复制为路径、属性、打开方式、第三方压缩 / 网盘扩展等系统动词都用不了。现在文件条目右键直接调用资源管理器同款 `IContextMenu`，菜单项和图标由系统 / 已安装的扩展提供，选中的动词由 Shell 真正执行。修复了此前「菜单能弹出来但点了没反应」的问题：宿主窗口原先在系统动词执行前就被销毁，导致异步动词（属性页、第三方扩展）拿不到有效父窗口；现在先执行动词、泵一小段消息，再恢复前台并销毁宿主。打开文件时预热宿主（首次 C# 编译约 1 秒），实际右键时无需等待；宿主通过就绪握手与主进程同步，退出时统一回收。
+- **更新版本号**：1.0.23；样式版本 `app.css?v=134`。
 
 ### v1.0.22（VPN 窗格与磁贴重做 / 此电脑磁贴主题统一 / 启动与内存再优化）
 

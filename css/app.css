@@ -1851,11 +1851,11 @@ input[type=range]::-webkit-slider-thumb{
 .fm-ic .ic{ width:13px; height:13px; }
 
 .fm-ic.folder{ color:#F0A32C; }
- .fm-ic.img{ color:#059669; }
+ .fm-ic.image, .fm-ic.img{ color:#059669; }
  .fm-ic.zip{ color:#7C3AED; }
 
 .fm-ic.video{ color:#0284C7; }
- .fm-ic.audio{ color:#DB2777; }
+ .fm-ic.music, .fm-ic.audio{ color:#DB2777; }
 
 .fm-name{ display:flex; flex-direction:column; gap:1px; min-width:0; overflow:hidden; }
 .fm-name > span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -1876,8 +1876,10 @@ input[type=range]::-webkit-slider-thumb{
 .fm-card-ic .ic{ width:19px; height:19px; }
 
 .fm-card-ic.folder{ color:#F0A32C; }
- .fm-card-ic.img{ color:#059669; }
+ .fm-card-ic.image, .fm-card-ic.img{ color:#059669; }
  .fm-card-ic.zip{ color:#7C3AED; }
+ .fm-card-ic.video{ color:#0284C7; }
+ .fm-card-ic.music, .fm-card-ic.audio{ color:#DB2777; }
 
 .fm-card-n{ font-size:10.5px; max-width:100%; overflow:hidden; line-height:1.35; word-break:break-all; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
 
@@ -2893,11 +2895,15 @@ html[data-preset="neon"] .con-card, html[data-preset="neon"] .con-act{ box-shado
 .fm-ic.exe, .fm-card-ic.exe{ color:#7C3AED; }
 .fm-ic.note, .fm-card-ic.note{ color:#8B5CF6; }
 
-/* 图片缩略图：占满图标框 */
+/* 文件封面：Windows Shell 缩略图 / 类型图标，占满图标框 */
 .fm-card-ic.thumbed, .fm-ic.thumbed{ padding:0; overflow:hidden; background:rgba(23,21,40,.06); }
-.fm-thumb{ width:100%; height:100%; object-fit:cover; display:block; border-radius:inherit; }
+.fm-card-ic.thumbed{ box-shadow:inset 0 0 0 1px rgba(23,21,40,.06); }
+.fm-thumb{ width:100%; height:100%; object-fit:cover; display:block; border-radius:inherit; background:transparent; }
 .fm-card-ic.thumbed{ width:56px; height:56px; border-radius:12px; }
 .fm-card-ic.thumbed .ic{ display:none; }
+.fm-ic.thumbed .ic{ display:none; }
+.fm-ic.thumbed{ width:22px; height:22px; border-radius:7px; box-shadow:inset 0 0 0 1px rgba(23,21,40,.06); }
+html[data-preset="neon"] .fm-card-ic.thumbed, html[data-preset="neon"] .fm-ic.thumbed{ background:rgba(255,255,255,.06); box-shadow:inset 0 0 0 1px rgba(255,255,255,.08); }
 
 /* 音乐磁贴：本机音乐软件 chips（Win32 + UWP） */
 .tm-apps{ display:flex; flex-wrap:wrap; gap:5px; padding-top:6px; border-top:1px dashed rgba(255,255,255,.16); }

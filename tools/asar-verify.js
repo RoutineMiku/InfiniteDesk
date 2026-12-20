@@ -498,6 +498,14 @@ const checks = [
   ['registry: 隐藏宿主中的 mountAll 直接跳过（自测 force 显式放行）', /hiddenHost/.test(code(registry)) && /if \(hiddenHost && force !== true\) return;/.test(code(registry))],
   ['app: 首屏画廊延后渲染 + 时钟对齐整分钟', /deferGallery: true/.test(code(app)) && /deferGallery/.test(code(panels)) && /60000 - \(now\.getSeconds\(\)/.test(code(app)) && /function scheduleClock/.test(code(app))],
   ['panels: applyAccent 同步写 --accent-rgb（半透明强调色可用）', /--accent-rgb/.test(code(panels))],
+  // ⑬ v1.0.23：文件管理器系统封面 / 内部文件原生右键
+  ['native: 随包带上 Shell 缩略图宿主 thumbs.ps1', has('native/thumbs.ps1') && fs.existsSync(path.join(UNPACKED, 'native', 'thumbs.ps1'))],
+  ['main: fs:thumb 取图 + 400 条 LRU + 并发去重 + 空闲回收', /ipcMain\.handle\('fs:thumb'/.test(code(main)) && /thumbCache\.size >= 400/.test(code(main)) && /thumbInflight\.has\(key\)/.test(code(main)) && /scheduleThumbIdle\(\)/.test(code(main))],
+  ['preload: FS.thumb 桥接暴露给渲染进程', /thumb:\s*\(p, size\)/.test(code(preload))],
+  ['filemgr: 每个文件都取系统封面（可见区懒加载 + 6 并发）', /data-thumb/.test(code(filemgr)) && /IntersectionObserver/.test(code(filemgr)) && /FS\.thumb\(p, 128\)/.test(code(filemgr)) && /const MAX = 6/.test(code(filemgr))],
+  ['filemgr: 预览面板也显示系统封面', /thumb:\s*t\.data/.test(code(filemgr)) && /res\.thumb\s*\n\s*\?/.test(code(filemgr))],
+  ['ctxmenu: 宿主就绪握手 + 打开时预热（消除首次约 1s 编译等待）', /\{"ready":true\}/.test(code(read('native/ctxmenu.ps1'))) && /opts\.warm === true/.test(code(main)) && /ctxMenu\(\{ warm: true \}\)/.test(code(filemgr))],
+  ['ctxmenu: Shell 动词执行完再泵消息、最后才销毁宿主窗口', (() => { const s = code(read('native/ctxmenu.ps1')); return /Pump\(220\)/.test(s) && /InvokeCommand\(ref ici\)/.test(s) && s.indexOf('InvokeCommand(ref ici)') < s.indexOf('DestroyWindow(own)'); })()],
 ];
 let bad = 0;
 for (const [name, ok] of checks) {
