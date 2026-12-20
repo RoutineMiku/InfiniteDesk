@@ -89,25 +89,27 @@
       </div>`;
     },
 
-    mountAll() {
+    /* force=true 只给自测用：控制面板里磁贴容器 #desktop 是隐藏的（display:none），
+       在那里挂全套磁贴 = 白建 12 套 DOM + 定时器（天气联网 / 系统采样 / 轮询…），
+       v1.0.22 起默认跳过；真正要看的桌面磁贴层（?surface=1）不受影响。 */
+    mountAll(force) {
       /* 桌面磁贴层（?surface=1）永远挂在 #tiles 上。
          「使用模式」(desktop / inapp) 只决定控制面板里磁贴放哪儿，
          不该影响桌面层 —— 经典模式下桌面层一旦跟着走 #wsTiles 就会早退，
          新加的磁贴永远画不出来（而且残留上一颗的旧磁贴）。 */
       const isSurf = (document.body.classList.contains('surface-mode')) ||
         !!(global.Surface && Surface.active);
-      /* 小组件宿主（?widget=1）：只画 t.widget === true 的磁贴，流式排进玻璃面板 */
-      const isWidget = !!(global.Widget && Widget.active) ||
-        document.body.classList.contains('widget-mode');
-      const flow = isWidget || (!isSurf && (Store.state.settings.mode || 'desktop') === 'inapp');
-      const layer = (!isWidget && flow) ? $('#wsTiles') : $('#tiles');
+      const hiddenHost = !isSurf && document.documentElement.classList.contains('panel-mode');
+      if (hiddenHost && force !== true) return;
+      const flow = (!isSurf && (Store.state.settings.mode || 'desktop') === 'inapp');
+      const layer = flow ? $('#wsTiles') : $('#tiles');
       if (!layer) return;
-      if (!isWidget && flow && !$('#wswin').classList.contains('open')) {
+      if (flow && !$('#wswin').classList.contains('open')) {
         if (global.Clock) global.Clock.tick();
         return;
       }
       /* 分页工作台：容器里已有 .ws-page，交给 Workspace 自己渲染，避免被覆盖 */
-      if (!isWidget && flow && layer.querySelector('.ws-page')) {
+      if (flow && layer.querySelector('.ws-page')) {
         if (global.Workspace) Workspace.render();
         return;
       }
@@ -119,12 +121,9 @@
         : Store.state.tiles;
       /* 磁贴归属决定画在哪一层：
            · 桌面磁贴层  → t.desk === true
-           · 小组件宿主  → t.widget === true
            · 控制面板    → 全部
-         磁贴菜单里可逐个「放到 Windows 桌面 / 加入小组件」，两者互斥。 */
-      const list = isWidget ? all.filter(t => t.widget === true)
-        : isSurf ? all.filter(t => t.desk === true)
-          : all;
+         磁贴菜单里可逐个「放到 Windows 桌面」。 */
+      const list = isSurf ? all.filter(t => t.desk === true) : all;
 
       layer.innerHTML = list.map(t => this.tileHTML(t)).join('');
       list.forEach(t => {
@@ -172,10 +171,7 @@
         });
         return;
       }
-      /* 小组件面板里不拖拽：面板本身随光标弹出收起，拖动磁贴会把手感搞乱 */
-      const inWidget = !!(global.Widget && Widget.active) ||
-        document.body.classList.contains('widget-mode');
-      if (!inWidget && (Store.state.settings.mode || 'desktop') !== 'inapp') Desktop.bindDrag(el, t);
+      if ((Store.state.settings.mode || 'desktop') !== 'inapp') Desktop.bindDrag(el, t);
     },
 
     refreshTile(id) {

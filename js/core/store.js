@@ -63,7 +63,6 @@
       sysRate: '3',          // 系统磁贴刷新秒数
       noteSize: 'md',        // sm | md | lg
       mode: 'desktop',       // desktop 磁贴铺在桌面 | inapp 收进工作台
-      onboarded: false,      // 是否完成首次引导
       lang: 'auto',          // auto | zh-CN | en-US
       showHidden: false,     // 文件管理器显示隐藏文件
       fmView: 'list',        // list | grid
@@ -73,11 +72,30 @@
 
       /* ---- 桌面图标（真实 Windows 桌面） ---- */
       iconSize: 'medium',    // large | medium | small
+      deskSpacing: 'standard', // compact | standard | wide —— 桌面图标横向/纵向间距
+
+      /* ---- v1.0.21 图标美化（真实 Windows 桌面） ---- */
+      iconArrow: 'keep',     // keep | off —— 快捷方式左下角的小箭头
+      iconShape: 'original', // original | rounded | squircle | circle | square —— 快捷方式图标统一重绘
+      iconPlate: 'auto',     // auto | light | dark | accent | glass | none —— 重绘图标底板
+      iconFit: 'standard',   // small | standard | large —— 图形在底板里的占比
+
+      /* ---- v1.0.21 字体美化（系统界面 + 本应用） ---- */
+      fontFamily: 'system',  // system | 已安装字体名（如 Microsoft YaHei UI / DengXian …）
+      fontSize: 'standard',  // small | standard | large | xlarge —— 标题栏 / 菜单 / 图标标签
+      fontSmooth: 'cleartype', // cleartype | grayscale | off
+      uiFont: 'system',      // 本应用界面字体：system | yahei | dengxian | kaiti | simsun
+
+      /* ---- v1.0.21 磁贴统一风格（所有磁贴共用，见 html[data-tilestyle]） ---- */
+      tileStyle: 'glass',    // glass | liquid | solid | outline | neon | paper
+      tileShadow: 'standard', // none | soft | standard | strong
+      tileBorder: 'subtle',  // none | subtle | strong | accent
+      tilePad: 'standard',   // compact | standard | roomy
+      tileBlur: 'standard',  // off | soft | standard | strong
 
       /* ---- 本地媒体（音乐 / 视频壁纸） ---- */
       musicPath: '',         // 本地音频绝对路径（音乐磁贴真的用它播放）
       wallPath: '',          // 本地视频绝对路径（视频壁纸）
-
       /* ---- 天气 ---- */
       wCity: '',             // 手动指定城市（空 = 自动定位）
       wUnit: 'C',            // C | F
@@ -145,6 +163,8 @@
     },
     /** 导入的磁贴定义（只声明、不执行代码） */
     customTiles: [],
+    /** 视频播放器：播放列表、上次进度、音量、倍速、循环、画面比例、字幕开关 */
+    video: { list: [], index: -1, volume: 100, muted: false, rate: 1, loop: 'all', fit: 'contain', subs: 'on', times: {}, subName: '' },
     /** 文件管理器的虚拟索引：替代「此电脑」的浏览体验 */
     vfs: DEFAULTS_VFS(),
     /** 音乐音源：本地播放 + 主流音乐平台网页版直达 */
@@ -185,27 +205,95 @@
     /** 多套桌面风格方案：一键切换的是整个 Windows 桌面（系统明暗 / 强调色 /
         任务栏 / 开始菜单 / 桌面图标 / 右键样式 / Dock），软件自身的预设只作为
         配套视觉基调，绝不再隐藏任何功能按钮。system 字段描述要下发到系统的值。 */
+    /* v1.0.21：方案升级为「整套预设」—— 除软件界面与 Windows 外观（壁纸 / 标题栏 /
+       任务栏 Dock / 开始菜单 / 桌面图标样式）外，还把**图标美化**（快捷方式箭头 / 外形 /
+       底板）、**字体美化**（系统界面字体 / 字号 / 平滑）与**磁贴统一风格**一起写进快照。
+       仿 macOS 参照 Atrium Desktop / MacDock / LumeDesktop / Nexus 做成四套可切换的 Dock 形态，
+       再加上原有的「从容」共五套 Mac 方案。rev 3 起老存档里的内置方案会自动升级为新配置。 */
     schemes: [
       { id: 'sch-mac', name: '浮岛玻璃 · 晨曦', builtin: true, at: 0,
-        snap: { preset: 'mac', accent: '#6C5CE7', alpha: 66, radius: 24, iconSize: 'medium', ctxMenu: 'modern', fxLevel: 'normal' },
-        system: { winTheme: 'light', accent: '#6C5CE7', winAccent: 'app',
-          shell: { taskbar: 'full', tbAlpha: 12, tbTint: 'light', align: 'center', iconSize: 'small', search: 'icon',
-            widgets: 'off', taskview: 'off', merge: 'never', ctxMode: 'win11', lnSkin: 'glass', smTheme: 'light', smStyle: 'clear', smRec: false } } },
-      { id: 'sch-win', name: '原生圆角 · 高效', builtin: true, at: 0,
-        snap: { preset: 'win', accent: '#4A90E2', alpha: 82, radius: 12, iconSize: 'small', ctxMenu: 'modern', fxLevel: 'subtle' },
-        system: { winTheme: 'light', accent: '#4A90E2', winAccent: 'app',
-          shell: { taskbar: 'translucent', tbAlpha: 45, tbTint: 'auto', align: 'center', iconSize: 'default', search: 'box',
-            widgets: 'on', taskview: 'on', merge: 'whenfull', ctxMode: 'win11', lnSkin: 'classic', smTheme: 'light', smStyle: 'system', smRec: true } } },
-      { id: 'sch-neon', name: '夜色霓虹 · 沉浸', builtin: true, at: 0,
-        snap: { preset: 'neon', accent: '#A78BFA', alpha: 58, radius: 28, iconSize: 'large', ctxMenu: 'compact', fxLevel: 'vivid' },
-        system: { winTheme: 'dark', accent: '#A78BFA', winAccent: 'app',
-          shell: { taskbar: 'full', tbAlpha: 8, tbTint: 'dark', align: 'center', iconSize: 'large', search: 'icon',
-            widgets: 'off', taskview: 'off', merge: 'never', ctxMode: 'win11', lnSkin: 'glass', smTheme: 'dark', smStyle: 'blur', smRec: false } } },
+        snap: { preset: 'mac', accent: '#6C5CE7', alpha: 66, radius: 24, iconSize: 'medium', ctxMenu: 'modern', fxLevel: 'normal',
+          tileStyle: 'glass', tileShadow: 'standard', tileBorder: 'subtle', tilePad: 'standard', tileBlur: 'standard', uiFont: 'yahei' },
+        system: { rev: 3, winTheme: 'light', accent: '#6C5CE7', winAccent: 'app', wall: 'mac', colorPrev: 1, caption: '', restart: true,
+          shell: { taskbar: 'full', tbAlpha: 12, tbTint: 'light', align: 'center', iconSize: 'medium', search: 'icon',
+            widgets: 'off', taskview: 'off', merge: 'always', ctxMode: 'win11', lnSkin: 'glass', smTheme: 'light', smStyle: 'clear', smRec: false },
+          desk: { size: 'medium', spacing: 'wide', autoArrange: false, hideExt: true, hideIcons: false },
+          icons: { arrow: 'off', shape: 'rounded', plate: 'auto', fit: 'standard' },
+          font: { family: 'Microsoft YaHei UI', size: 'standard', smooth: 'cleartype' } } },
       { id: 'sch-macos', name: '仿 macOS · 从容', builtin: true, at: 0,
-        snap: { preset: 'mac', accent: '#0A84FF', alpha: 62, radius: 22, iconSize: 'medium', ctxMenu: 'modern', fxLevel: 'normal' },
-        system: { winTheme: 'light', accent: '#0A84FF', winAccent: 'app',
-          shell: { taskbar: 'full', tbAlpha: 6, tbTint: 'light', align: 'center', iconSize: 'small', search: 'hidden',
-            widgets: 'off', taskview: 'off', merge: 'never', ctxMode: 'win11', lnSkin: 'glass', smTheme: 'light', smStyle: 'clear', smRec: false } } }
+        snap: { preset: 'mac', accent: '#0A84FF', alpha: 62, radius: 22, iconSize: 'medium', ctxMenu: 'modern', fxLevel: 'normal',
+          tileStyle: 'glass', tileShadow: 'standard', tileBorder: 'subtle', tilePad: 'standard', tileBlur: 'standard', uiFont: 'yahei' },
+        system: { rev: 3, winTheme: 'light', accent: '#0A84FF', winAccent: 'app', wall: 'macos', colorPrev: 0, caption: '', restart: true,
+          shell: { taskbar: 'full', tbAlpha: 6, tbTint: 'light', align: 'center', iconSize: 'large', search: 'hidden',
+            widgets: 'off', taskview: 'off', merge: 'always', ctxMode: 'win11', lnSkin: 'glass', smTheme: 'light', smStyle: 'clear', smRec: false },
+          /* Dock（任务栏）只显示图标，像浮岛；桌面图标中等大小 + 宽间距，通透不挤 */
+          desk: { size: 'medium', spacing: 'wide', autoArrange: false, hideExt: true, hideIcons: false },
+          /* 去箭头 + 超椭圆（macOS 圆角方形）统一底板 */
+          icons: { arrow: 'off', shape: 'squircle', plate: 'auto', fit: 'standard' },
+          font: { family: 'Microsoft YaHei UI', size: 'standard', smooth: 'cleartype' } } },
+      { id: 'sch-mac-atrium', name: '仿 macOS · 浮岛 Atrium', builtin: true, at: 0,
+        snap: { preset: 'mac', accent: '#0A84FF', alpha: 56, radius: 26, iconSize: 'medium', ctxMenu: 'modern', fxLevel: 'normal',
+          tileStyle: 'glass', tileShadow: 'strong', tileBorder: 'subtle', tilePad: 'roomy', tileBlur: 'strong', uiFont: 'yahei' },
+        system: { rev: 3, winTheme: 'light', accent: '#0A84FF', winAccent: 'app', wall: 'atrium', colorPrev: 0, caption: '', restart: true,
+          /* 参照 Atrium Desktop：一枚悬浮的极简玻璃岛 —— 全透 + 大图标 + 仅图标，开始菜单大圆角通透 */
+          shell: { taskbar: 'full', tbAlpha: 4, tbTint: 'light', align: 'center', iconSize: 'large', search: 'hidden',
+            widgets: 'off', taskview: 'off', merge: 'always', ctxMode: 'win11', lnSkin: 'glass', smTheme: 'light', smStyle: 'clear', smAlpha: 55, smCorner: 'large', smRec: false },
+          desk: { size: 'medium', spacing: 'wide', autoArrange: false, hideExt: true, hideIcons: false },
+          /* 明亮浅色圆角底板 + 大占比图标，桌面像一块块浮起的玻璃砖 */
+          icons: { arrow: 'off', shape: 'rounded', plate: 'light', fit: 'large' },
+          font: { family: 'Microsoft YaHei UI', size: 'standard', smooth: 'cleartype' } } },
+      { id: 'sch-mac-macdock', name: '仿 macOS · 经典 MacDock', builtin: true, at: 0,
+        snap: { preset: 'mac', accent: '#007AFF', alpha: 72, radius: 20, iconSize: 'medium', ctxMenu: 'classic', fxLevel: 'normal',
+          tileStyle: 'liquid', tileShadow: 'standard', tileBorder: 'subtle', tilePad: 'standard', tileBlur: 'standard', uiFont: 'yahei' },
+        system: { rev: 3, winTheme: 'light', accent: '#007AFF', winAccent: 'app', wall: 'macdock', colorPrev: 0, caption: '', restart: true,
+          /* 参照 MacDock：经典毛玻璃条 + 图标与标题一起显示（不合并成长条标签），亚克力开始菜单 */
+          shell: { taskbar: 'translucent', tbAlpha: 62, tbTint: 'light', align: 'center', iconSize: 'default', search: 'hidden',
+            widgets: 'off', taskview: 'off', merge: 'never', ctxMode: 'win11', lnSkin: 'classic', smTheme: 'light', smStyle: 'acrylic', smAlpha: 70, smCorner: 'small', smRec: false },
+          desk: { size: 'medium', spacing: 'standard', autoArrange: false, hideExt: true, hideIcons: false },
+          icons: { arrow: 'off', shape: 'squircle', plate: 'auto', fit: 'standard' },
+          font: { family: 'Microsoft YaHei UI', size: 'standard', smooth: 'cleartype' } } },
+      { id: 'sch-mac-lume', name: '仿 macOS · 极光 Lume', builtin: true, at: 0,
+        snap: { preset: 'neon', accent: '#BF5AF2', alpha: 60, radius: 26, iconSize: 'large', ctxMenu: 'modern', fxLevel: 'vivid',
+          tileStyle: 'liquid', tileShadow: 'strong', tileBorder: 'subtle', tilePad: 'standard', tileBlur: 'strong', uiFont: 'yahei' },
+        system: { rev: 3, winTheme: 'dark', accent: '#BF5AF2', winAccent: 'app', wall: 'lume', colorPrev: 1, caption: '#1B1233', restart: true,
+          /* 参照 LumeDesktop：深色极光 + 发光 Dock —— 全透深色 + 大图标 + 深色毛玻璃开始菜单 */
+          shell: { taskbar: 'full', tbAlpha: 8, tbTint: 'dark', align: 'center', iconSize: 'large', search: 'hidden',
+            widgets: 'off', taskview: 'off', merge: 'always', ctxMode: 'win11', lnSkin: 'glass', smTheme: 'dark', smStyle: 'blur', smAlpha: 80, smCorner: 'large', smAccent: 'app', smRec: false },
+          desk: { size: 'medium', spacing: 'wide', autoArrange: false, hideExt: true, hideIcons: false },
+          /* 圆形深色底板，统一成一颗颗「图标按钮」 */
+          icons: { arrow: 'off', shape: 'circle', plate: 'dark', fit: 'standard' },
+          font: { family: 'Microsoft YaHei UI', size: 'standard', smooth: 'cleartype' } } },
+      { id: 'sch-mac-nexus', name: '仿 macOS · 玻璃 Nexus', builtin: true, at: 0,
+        snap: { preset: 'mac', accent: '#0FB9B1', alpha: 58, radius: 28, iconSize: 'large', ctxMenu: 'modern', fxLevel: 'normal',
+          tileStyle: 'liquid', tileShadow: 'strong', tileBorder: 'subtle', tilePad: 'standard', tileBlur: 'strong', uiFont: 'yahei' },
+        system: { rev: 3, winTheme: 'light', accent: '#0FB9B1', winAccent: 'app', wall: 'nexus', colorPrev: 1, caption: '', restart: true,
+          /* 参照 Nexus Dock：玻璃反射坞 + 大图标 —— 全透 + 大号 Dock 图标 + 仅图标，青色强调 */
+          shell: { taskbar: 'full', tbAlpha: 10, tbTint: 'light', align: 'center', iconSize: 'large', search: 'hidden',
+            widgets: 'off', taskview: 'off', merge: 'always', ctxMode: 'win11', lnSkin: 'glass', smTheme: 'light', smStyle: 'clear', smAlpha: 52, smCorner: 'large', smAccent: 'app', smRec: false },
+          desk: { size: 'medium', spacing: 'wide', autoArrange: false, hideExt: true, hideIcons: false },
+          /* 玻璃底板 + 大占比，颜色统一成水色玻璃片 */
+          icons: { arrow: 'off', shape: 'rounded', plate: 'glass', fit: 'large' },
+          font: { family: 'Microsoft YaHei UI', size: 'standard', smooth: 'cleartype' } } },
+      { id: 'sch-win', name: '原生圆角 · 高效', builtin: true, at: 0,
+        snap: { preset: 'win', accent: '#4A90E2', alpha: 82, radius: 12, iconSize: 'small', ctxMenu: 'modern', fxLevel: 'subtle',
+          tileStyle: 'glass', tileShadow: 'soft', tileBorder: 'subtle', tilePad: 'standard', tileBlur: 'standard', uiFont: 'system' },
+        system: { rev: 3, winTheme: 'light', accent: '#4A90E2', winAccent: 'app', wall: 'win', colorPrev: 1, caption: '', restart: true,
+          shell: { taskbar: 'translucent', tbAlpha: 45, tbTint: 'auto', align: 'center', iconSize: 'default', search: 'box',
+            widgets: 'on', taskview: 'on', merge: 'whenfull', ctxMode: 'win11', lnSkin: 'classic', smTheme: 'light', smStyle: 'system', smRec: true },
+          /* 原生 Windows 手感：标准间距，显示扩展名，图标保持默认中号 */
+          desk: { size: 'medium', spacing: 'standard', autoArrange: false, hideExt: false, hideIcons: false },
+          icons: { arrow: 'keep', shape: 'original', plate: 'auto', fit: 'standard' },
+          font: { family: 'system', size: 'standard', smooth: 'cleartype' } } },
+      { id: 'sch-neon', name: '夜色霓虹 · 沉浸', builtin: true, at: 0,
+        snap: { preset: 'neon', accent: '#A78BFA', alpha: 58, radius: 28, iconSize: 'large', ctxMenu: 'compact', fxLevel: 'vivid',
+          tileStyle: 'neon', tileShadow: 'strong', tileBorder: 'accent', tilePad: 'standard', tileBlur: 'standard', uiFont: 'yahei' },
+        system: { rev: 3, winTheme: 'dark', accent: '#A78BFA', winAccent: 'app', wall: 'neon', colorPrev: 1, caption: '#1B1433', restart: true,
+          shell: { taskbar: 'full', tbAlpha: 8, tbTint: 'dark', align: 'center', iconSize: 'large', search: 'hidden',
+            widgets: 'off', taskview: 'off', merge: 'always', ctxMode: 'win11', lnSkin: 'glass', smTheme: 'dark', smStyle: 'blur', smRec: false },
+          /* 霓虹沉浸：大号桌面图标 + 宽间距，Dock 只留图标 */
+          desk: { size: 'large', spacing: 'wide', autoArrange: false, hideExt: true, hideIcons: false },
+          icons: { arrow: 'off', shape: 'rounded', plate: 'dark', fit: 'standard' },
+          font: { family: 'Microsoft YaHei UI', size: 'standard', smooth: 'cleartype' } } }
     ]
   });
 
@@ -229,17 +317,40 @@
           vfs: Array.isArray(raw.vfs) && raw.vfs.length ? raw.vfs : def.vfs,
           sources: Array.isArray(raw.sources) && raw.sources.length >= 5 ? raw.sources : def.sources,
           customTiles: Array.isArray(raw.customTiles) ? raw.customTiles : [],
+          video: (() => {
+            const v = { ...def.video, ...(raw.video || {}) };
+            if (!Array.isArray(v.list)) v.list = [];
+            if (!v.times || typeof v.times !== 'object') v.times = {};
+            if (!Number.isFinite(v.index)) v.index = -1;
+            return v;
+          })(),
           /* 方案：老存档没有就用默认内置；有则按 id 对齐内置定义，
              补上新字段(system)与新增的内置方案(仿 macOS)，保留用户改过的名字。
              v1.0.15 之前所有方案都共用 def.schemes[0].snap 兜底，会把 mac 的
-             preset 混进 win/neon，这里一并修正。 */
+             preset 混进 win/neon，这里一并修正。
+             v1.0.20：内置方案带 system.rev，存档里的 rev 比当前内置旧时整体换成
+             新版 system（Dock 只显示图标 / 桌面图标大小与间距），否则老用户点内置方案
+             还会套用旧的 merge=never（长条图标）。自定义方案不受影响。 */
           schemes: (() => {
             const saved = Array.isArray(raw.schemes) ? raw.schemes : [];
             const out = saved.map(s => {
               const d = def.schemes.find(x => x.id === s.id);
               if (!d) return { ...s, snap: { ...(s.snap || {}) } };
-              if (s.builtin) return { ...d, ...s, name: s.name || d.name,
-                snap: { ...d.snap, ...(s.snap || {}) }, system: s.system || d.system };
+              if (s.builtin) {
+                const stale = !s.system || s.system.rev !== d.system.rev;
+                const base = stale ? d.system : { ...d.system, ...(s.system || {}) };
+                return { ...d, ...s, name: s.name || d.name,
+                  snap: { ...d.snap, ...(s.snap || {}) },
+                  system: { ...base,
+                    shell: stale ? { ...(d.system.shell || {}) }
+                      : { ...(d.system.shell || {}), ...((s.system && s.system.shell) || {}) },
+                    desk: stale ? { ...(d.system.desk || {}) }
+                      : { ...(d.system.desk || {}), ...((s.system && s.system.desk) || {}) },
+                    icons: stale ? { ...(d.system.icons || {}) }
+                      : { ...(d.system.icons || {}), ...((s.system && s.system.icons) || {}) },
+                    font: stale ? { ...(d.system.font || {}) }
+                      : { ...(d.system.font || {}), ...((s.system && s.system.font) || {}) } } };
+              }
               return { ...s, snap: { ...(s.snap || {}) }, system: s.system || d.system };
             });
             def.schemes.forEach(d => { if (!out.some(s => s.id === d.id)) out.push({ ...d }); });
@@ -305,10 +416,25 @@
           .map((n, i) => ({ id: n.id || ('nt_' + (i + 1)), text: n.text, at: n.at || 0 }));
       }
       this.cleanExpired();
+      /* v1.0.21：记住当前桌面风格预设。
+         之后每次 save() 都会比对一次：预设一变，就把开始菜单皮肤交还给预设
+         （见 save() 里的说明），避免方案 / 一键布局写死的 lnSkin 一直生效。 */
+      this._presetSeen = this.state.settings.preset;
       return this.state;
     },
 
     save() {
+      const s = this.state.settings;
+      const sh = s.shell || (s.shell = {});
+      /* v1.0.21：切桌面风格预设时，开始菜单皮肤交还给预设。
+         以前「一键套用方案（applyScheme）」与「一键外观布局（applyPlan）」会把
+         shell.lnSkin 写死成 'classic' / 'min'，用户之后再切桌面预设也换不回来 ——
+         表现就是开始菜单里少了一整块功能入口，像是「功能没了」。
+         现在预设一变，lnSkin 回到 auto，由 Launcher.skin() 按新预设回落。 */
+      if (this._presetSeen !== undefined && this._presetSeen !== s.preset) {
+        sh.lnSkin = 'auto';
+      }
+      this._presetSeen = s.preset;
       clearTimeout(this._t);
       this._t = setTimeout(() => {
         try { localStorage.setItem(KEY, JSON.stringify(this.state)); } catch (e) {}
@@ -470,7 +596,9 @@
          结果切换方案会带回一堆用户从没设置过的值。 */
       const keys = ['preset', 'accent', 'alpha', 'radius', 'iconSize',
         'ctxMenu', 'ctxEnabled', 'fxLevel', 'fxEnter',
-        'slideAnim', 'mode', 'lnfx', 'video'];
+        'slideAnim', 'mode', 'lnfx', 'video',
+        /* v1.0.21：磁贴统一风格 + 本应用界面字体（图标 / 字体 / 系统项在 system 里） */
+        'tileStyle', 'tileShadow', 'tileBorder', 'tilePad', 'tileBlur', 'uiFont'];
       const snap = {};
       keys.forEach(k => { if (k in s) snap[k] = s[k]; });
       snap.shell = JSON.parse(JSON.stringify(s.shell || {}));
@@ -478,7 +606,29 @@
       snap.system = {
         winTheme: s.winTheme || 'auto',
         winAccent: s.winAccent || 'off',
-        accent: s.accent
+        accent: s.accent,
+        wall: s.activeWall || '',
+        colorPrev: s.winColorPrev == null ? 1 : (s.winColorPrev ? 1 : 0),
+        /* v1.0.20：桌面图标整套样式（大小 / 间距 / 自动排列 / 扩展名 / 显隐） */
+        desk: {
+          size: s.iconSize || 'medium',
+          spacing: s.deskSpacing || 'standard',
+          autoArrange: s.winAutoArrange === true,
+          hideExt: s.winExt === false,
+          hideIcons: s.winHideIcons === true
+        },
+        /* v1.0.21：图标美化（箭头 / 外形 / 底板 / 占比）与字体美化（字体 / 字号 / 平滑） */
+        icons: {
+          arrow: s.iconArrow === 'off' ? 'off' : 'keep',
+          shape: s.iconShape || 'original',
+          plate: s.iconPlate || 'auto',
+          fit: s.iconFit || 'standard'
+        },
+        font: {
+          family: s.fontFamily || 'system',
+          size: s.fontSize || 'standard',
+          smooth: s.fontSmooth || 'cleartype'
+        }
       };
       return snap;
     },
@@ -487,7 +637,9 @@
     saveScheme(name, opts = {}) {
       const id = opts.id || ('sch-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
       const list = this.state.schemes || (this.state.schemes = []);
-      const old = list.find(x => x.id === id || x.name === name);
+      /* 内置方案不覆盖：同名时另存一套自定义预设（内置方案要保持原样可回退） */
+      const hit = list.find(x => x.id === id || x.name === name);
+      const old = hit && !hit.builtin ? hit : null;
       const obj = {
         id: old ? old.id : id,
         name: name || (old ? old.name : '我的方案'),
@@ -519,9 +671,38 @@
         if (sys.winTheme) s.winTheme = sys.winTheme;
         if (sys.winAccent) s.winAccent = sys.winAccent;
         if (sys.accent) s.accent = sys.accent;
+        if (sys.wall !== undefined) s.activeWall = sys.wall || '';
+        if (sys.colorPrev !== undefined) s.winColorPrev = sys.colorPrev ? 1 : 0;
         if (sys.shell) s.shell = { ...s.shell, ...sys.shell };
+        if (sys.desk) {
+          const d = sys.desk;
+          if (d.size) s.iconSize = d.size;
+          if (d.spacing) s.deskSpacing = d.spacing;
+          if (d.autoArrange !== undefined) s.winAutoArrange = !!d.autoArrange;
+          if (d.hideExt !== undefined) s.winExt = !d.hideExt;
+          if (d.hideIcons !== undefined) s.winHideIcons = !!d.hideIcons;
+        }
+        /* v1.0.21：图标美化 / 字体美化也随预设恢复 */
+        if (sys.icons) {
+          const ic = sys.icons;
+          if (ic.arrow) s.iconArrow = ic.arrow === 'off' ? 'off' : 'keep';
+          if (ic.shape) s.iconShape = ic.shape;
+          if (ic.plate) s.iconPlate = ic.plate;
+          if (ic.fit) s.iconFit = ic.fit;
+        }
+        if (sys.font) {
+          const f = sys.font;
+          if (f.family) s.fontFamily = f.family;
+          if (f.size) s.fontSize = f.size;
+          if (f.smooth) s.fontSmooth = f.smooth;
+        }
       }
       s.activeScheme = sc.id;
+      /* v1.0.21：方案自带桌面预设 + 开始菜单皮肤，算「整套一起换」，
+         不算用户手动切预设 —— 先把基准对齐，免得 save() 里的「预设一变就交还皮肤」
+         把方案刚写进去的 lnSkin 又抹成 auto。
+         用户之后自己切桌面预设时，皮肤仍然会交还给新预设。 */
+      this._presetSeen = s.preset;
       this.save();
       return sc;
     },

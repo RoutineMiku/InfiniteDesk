@@ -36,6 +36,8 @@ function start() {
   const $$ = s => [...d.querySelectorAll(s)];
 
   setTimeout(() => {
+    /* v1.0.22：控制面板不再自动挂隐藏磁贴，这里显式挂一次（force）供 DOM 断言 */
+    w.Tiles.mountAll(true);
     t('store: 特效/占用字段', () => {
       const s = w.Store.state.settings;
       return ['fxDelete','fxUnzip','forceClose','lnfx','sysRate','noteSize'].every(k => k in s);
@@ -121,12 +123,12 @@ function start() {
     t('i18n: 默认跟随系统有词条', () => Object.keys(w.I18N.dict).length > 100);
     t('i18n: 切换英文后菜单变化', () => {
       w.Store.state.settings.lang = 'en-US';
-      w.Tiles.mountAll();
+      w.Tiles.mountAll(true);
       w.I18N.apply(w.document.body);
       const txt = d.querySelector('.mb-menus').textContent;
       const ok = /Desktop|Tiles|Search/.test(txt);
       w.Store.state.settings.lang = 'zh-CN';
-      w.Tiles.mountAll();
+      w.Tiles.mountAll(true);
       w.I18N.apply(w.document.body);
       return ok;
     });
@@ -344,6 +346,120 @@ function start() {
       const zones = d.querySelectorAll('#tlibDropDesk');
       return adds.length > 0 && adds.every(b => b.dataset.desk || b.dataset.sysadd) && desks.length === 0 && zones.length === 0;
     });
+    t('apps: 桌面应用栏目列出可加桌面图标的应用与磁贴', () => {
+      if (!w.Panels || !w.Apps) return false;
+      w.Panels.openSettings('apps');
+      const sec = d.querySelector('#settings .sec[data-sec="apps"]');
+      const apps = sec ? sec.querySelectorAll('#deskAppsGrid .dapp-card').length : 0;
+      const tiles = sec ? sec.querySelectorAll('#deskTileGrid .dapp-tcard').length : 0;
+      const sys = sec ? sec.querySelectorAll('#deskSysGrid .dapp-scard').length : 0;
+      const openBtns = sec ? sec.querySelectorAll('[data-dapp-open]').length : 0;
+      w.Panels.openSettings('tiles');
+      return apps >= 10 && tiles >= 10 && sys >= 7 && openBtns === apps;
+    });
+    t('schemes: 内置方案带 Dock 图标与桌面图标样式', () => {
+      const list = w.Store.state.schemes || [];
+      const mac = list.find(s => s.id === 'sch-macos');
+      const win = list.find(s => s.id === 'sch-win');
+      return !!mac && !!win &&
+        mac.system.shell.merge === 'always' && !!mac.system.desk && mac.system.desk.spacing === 'wide' &&
+        win.system.shell.merge === 'whenfull' && !!win.system.desk && win.system.desk.hideExt === false;
+    });
+    /* ---- v1.0.21：五套 Mac 形态 / 图标美化 / 字体美化 / 磁贴统一风格 / 预设整包 ---- */
+    t('schemes: 仿 macOS 五套 Dock 形态齐全（v1.0.21）', () => {
+      const list = w.Store.state.schemes || [];
+      const ids = ['sch-mac', 'sch-macos', 'sch-mac-atrium', 'sch-mac-macdock', 'sch-mac-lume', 'sch-mac-nexus'];
+      const ok = ids.every(id => list.some(s => s.id === id && s.builtin));
+      const walls = ['mac', 'macos', 'atrium', 'macdock', 'lume', 'nexus'];
+      const wallOk = ids.every((id, i) => {
+        const sc = list.find(s => s.id === id);
+        return sc && sc.system && sc.system.wall === walls[i];
+      });
+      const skins = ids.map(id => {
+        const sc = list.find(x => x.id === id);
+        return sc.system.shell.lnSkin + '/' + sc.system.shell.merge;
+      });
+      return ok && wallOk && skins.every(x => x.indexOf('undefined') < 0) && skins.includes('classic/never');
+    });
+    t('schemes: 内置预设含图标美化 / 字体美化 / 磁贴风格', () => {
+      const list = w.Store.state.schemes || [];
+      const byId = id => list.find(s => s.id === id);
+      return list.filter(s => s.builtin).every(s => s.system.icons && s.system.font && s.snap.tileStyle && s.system.rev === 3) &&
+        byId('sch-mac-atrium').system.icons.shape === 'rounded' &&
+        byId('sch-mac-lume').system.icons.shape === 'circle' &&
+        byId('sch-mac-macdock').snap.tileStyle === 'liquid';
+    });
+    t('store: 快照包含磁贴统一风格 / 图标 / 字体', () => {
+      const snap = w.Store.snapshot();
+      return ['tileStyle', 'tileShadow', 'tileBorder', 'tilePad', 'tileBlur', 'uiFont'].every(k => k in snap) &&
+        !!snap.system.icons && ['arrow', 'shape', 'plate', 'fit'].every(k => k in snap.system.icons) &&
+        !!snap.system.font && ['family', 'size', 'smooth'].every(k => k in snap.system.font);
+    });
+    t('store: 保存预设携带图标 / 字体 / 磁贴风格，切换后恢复', () => {
+      const s = w.Store.state.settings;
+      const bak = { tileStyle: s.tileStyle, uiFont: s.uiFont, iconShape: s.iconShape, iconArrow: s.iconArrow, fontFamily: s.fontFamily, fontSize: s.fontSize };
+      s.tileStyle = 'paper'; s.uiFont = 'kaiti'; s.iconShape = 'circle'; s.iconArrow = 'off'; s.fontFamily = 'KaiTi'; s.fontSize = 'large';
+      const sc = w.Store.saveScheme('自检整套预设');
+      s.tileStyle = 'glass'; s.uiFont = 'system'; s.iconShape = 'original'; s.iconArrow = 'keep'; s.fontFamily = 'system'; s.fontSize = 'standard';
+      w.Store.applyScheme(sc.id);
+      const ok = s.tileStyle === 'paper' && s.uiFont === 'kaiti' && s.iconShape === 'circle' && s.iconArrow === 'off' &&
+        s.fontFamily === 'KaiTi' && s.fontSize === 'large';
+      w.Store.deleteScheme(sc.id);
+      w.Store.state.settings.activeScheme = '';
+      Object.assign(s, bak);
+      w.Store.save();
+      return ok;
+    });
+    t('ui: 设置页有 磁贴美化 / 图标美化 / 字体美化 三栏', () => {
+      const q = sec => d.querySelector('#settings .sec[data-sec="' + sec + '"]');
+      const tl = q('tilelook'), il = q('iconlook'), fl = q('fontlook');
+      return !!tl && !!il && !!fl &&
+        tl.querySelectorAll('.ts-card[data-tilestyle]').length === 6 &&
+        !!tl.querySelector('#tileStylePrev') &&
+        il.querySelectorAll('[data-set="iconShape"] button').length === 5 &&
+        il.querySelectorAll('[data-set="iconPlate"] button').length === 6 &&
+        !!il.querySelector('#iconLookApply') && !!il.querySelector('#iconLookOptimize') && !!il.querySelector('#iconLookRestore') &&
+        !!fl.querySelector('#fontFamilySel') && fl.querySelectorAll('[data-set="fontSize"] button').length === 4 &&
+        fl.querySelectorAll('[data-set="fontSmooth"] button').length === 3;
+    });
+    t('ui: 磁贴统一风格与界面字体即时生效', () => {
+      const P = w.Panels, s = w.Store.state.settings;
+      const bak = { tileStyle: s.tileStyle, tileShadow: s.tileShadow, tileBorder: s.tileBorder, tilePad: s.tilePad, tileBlur: s.tileBlur, uiFont: s.uiFont };
+      s.tileStyle = 'liquid'; s.tileShadow = 'strong'; s.tileBorder = 'accent'; s.tilePad = 'roomy'; s.tileBlur = 'soft'; s.uiFont = 'kaiti';
+      w.Store.save(); P.applyAll();
+      const de = d.documentElement;
+      const on = de.dataset.tilestyle === 'liquid' && de.dataset.tileshadow === 'strong' && de.dataset.tileborder === 'accent' &&
+        de.dataset.tilepad === 'roomy' && de.dataset.tileblur === 'soft' && de.dataset.uifont === 'kaiti' &&
+        /KaiTi/.test(de.style.getPropertyValue('--ui-font') || '');
+      const card = d.querySelector('#tileStyleGrid .ts-card[data-tilestyle="liquid"]');
+      const lit = !!card && card.classList.contains('on');
+      const prevTile = !!d.querySelector('#tileStylePrev .tile');
+      Object.assign(s, bak); w.Store.save(); P.applyAll();
+      return on && lit && prevTile;
+    });
+    t('ui: 预设页按 Mac 家族分组并展示图标 / 字体 / 磁贴标签', () => {
+      w.Panels.openSettings('schemes');
+      const list = d.querySelector('#schemeList');
+      const groups = [...list.querySelectorAll('.scheme-group')].map(g => g.textContent);
+      const cards = list.querySelectorAll('.scheme-card').length;
+      const atrium = list.querySelector('.scheme-card[data-scheme="sch-mac-atrium"]');
+      const txt = atrium ? atrium.querySelector('small').textContent : '';
+      const ok = cards >= 8 && groups.some(g => g.indexOf('Mac') >= 0) &&
+        /圆角方形/.test(txt) && /磁贴/.test(txt) && /浮岛晨光/.test(txt);
+      w.Panels.openSettings('tiles');
+      return ok;
+    });
+    t('ui: 图标 / 字体美化在浏览器里给出仅桌面版提示', () => {
+      w.Panels.openSettings('iconlook');
+      const il = d.querySelector('#iconLookTag');
+      const txt = il ? (il.textContent || '') : '';
+      w.Panels.openSettings('fontlook');
+      const fl = d.querySelector('#fontLookTag');
+      const ftxt = fl ? (fl.textContent || '') : '';
+      w.Panels.openSettings('tiles');
+      return /桌面版/.test(txt) && /系统默认/.test(ftxt);
+    });
+
     t('ui: 工作台分页结构', () => {
       const vp = d.querySelector('#wsViewport');
       const pages = d.querySelector('#wsTiles');
@@ -498,38 +614,23 @@ function start() {
       return ok;
     });
 
-    /* ---- v1.0.13 小组件：磁贴的第二种归属（与桌面层互斥） ---- */
-    t('widget: 宿主模块与 toggleWidget 存在', () =>
-      !!w.Widget && typeof w.Widget.syncAuto === 'function' &&
-      typeof w.TileMenu.toggleWidget === 'function');
-    t('widget: 加入小组件后 widget=true 且 desk=false（互斥）', () => {
-      const t0 = { id: 'wdtest', type: 'note', col: 0, row: 0, w: 1, h: 1, desk: true };
-      w.Store.state.tiles.push(t0);
-      w.TileMenu.toggleWidget(t0);
-      const ok = t0.widget === true && t0.desk === false;
-      w.Store.state.tiles = w.Store.state.tiles.filter(x => x.id !== 'wdtest');
-      w.Store.save();
-      return ok;
-    });
-    t('widget: 改回桌面后 widget=false（互斥）', () => {
-      const t0 = { id: 'wdtest2', type: 'note', col: 0, row: 0, w: 1, h: 1, widget: true };
-      w.Store.state.tiles.push(t0);
-      w.TileMenu.toggleDesk(t0);
-      const ok = t0.desk === true && t0.widget === false;
-      w.Store.state.tiles = w.Store.state.tiles.filter(x => x.id !== 'wdtest2');
-      w.Store.save();
-      return ok;
-    });
-    t('widget: 磁贴菜单底部有「加入小组件」入口', () => {
+    /* ---- Windows 11 小组件板：MSIX 原生提供程序 ---- */
+    t('widget: 假小组件面板已彻底移除（不再有自绘宿主窗口）', () =>
+      !w.Widget && typeof w.TileMenu.toggleWidget !== 'function');
+    t('widget: 磁贴不再有 widget 归属字段', () =>
+      !w.Store.state.tiles.some(t => t && 'widget' in t && t.widget === true));
+    t('widget: 磁贴菜单底部不再有「加入小组件」入口', () => {
       const t0 = w.Store.state.tiles[0];
       if (!t0) return false;
       w.TileMenu.cur = t0;
       w.TileMenu.quick = false;
       w.TileMenu.render();
-      const ok = !!w.document.querySelector('#tilepop [data-tp="widget"]');
+      const ok = !w.document.querySelector('#tilepop [data-tp="widget"]');
       w.TileMenu.close();
       return ok;
     });
+    t('widget: 设置页存在「Windows 小组件板」区块', () =>
+      !!w.document.querySelector('#wboardList') && !!w.document.querySelector('#wboardInstall'));
     t('native: 任务栏「全透明」接到 clearrun 裁剪', () =>
       typeof w.Native.syncTaskbarClear === 'function' &&
       w.Native.tbStyle('full') === 'full');
@@ -579,16 +680,9 @@ function start() {
       b.remove();
       return hit === b && htmlHit === d.documentElement;
     });
-    t('onboard: 点空白不会误选使用模式', () => {
-      const ov = d.querySelector('#onboard');
-      const b = d.createElement('button');
-      b.setAttribute('data-mode', 'inapp');
-      ov.appendChild(b);
-      const hit = b.closest('button[data-mode]');
-      const htmlHit = d.documentElement.closest('[data-mode]');
-      b.remove();
-      return hit === b && htmlHit === d.documentElement;
-    });
+    t('onboard: 开机引导已彻底移除', () =>
+      !d.querySelector('#onboard') && typeof w.Onboard === 'undefined');
+
     t('desktop: 整理磁贴会同步 px/py', () => {
       const t0 = { id: 'tidypx', type: 'note', col: 0, row: 0, w: 1, h: 1, px: 320, py: 200, desk: true };
       w.Store.state.tiles.push(t0);
@@ -711,12 +805,12 @@ function start() {
       const old = t0.fxLevel;
       t0.fxLevel = 'off';
       w.Store.save();
-      w.Tiles.mountAll();
+      w.Tiles.mountAll(true);
       const el = d.querySelector('#tiles .tile[data-id="' + t0.id + '"]');
       const ok = !!(el && el.dataset.fxLevel === 'off');
       if (old === undefined) delete t0.fxLevel; else t0.fxLevel = old;
       w.Store.save();
-      w.Tiles.mountAll();
+      w.Tiles.mountAll(true);
       return ok;
     });
     t('fm: 文件管理器有「添加网络位置」入口', () => {
@@ -809,6 +903,39 @@ function start() {
       /* 只禁「原生」prompt/confirm：UI.confirm(...) 是应用内弹窗，是正确用法 */
       return !/[^.\w]prompt\(/.test(src) && !/[^.\w]confirm\(/.test(src);
     });
+
+    /* ================= v1.0.22 回归 ================= */
+    t('syslink: 此电脑磁贴改为随主题玻璃面板（浅色白玻璃 / 霓虹深玻璃）', () => {
+      const wrap = d.createElement('div');
+      wrap.className = 'tile t-syslink v-glass';
+      wrap.innerHTML = '<div class="syslink-tile"><b>此电脑</b><small>磁盘与常用目录</small></div>';
+      d.body.appendChild(wrap);
+      const sl = wrap.querySelector('.syslink-tile');
+      const root = d.documentElement;
+      const old = root.dataset.preset || 'win';
+      root.dataset.preset = 'win';
+      const light = w.getComputedStyle(sl).backgroundColor;
+      const lightInk = w.getComputedStyle(sl.querySelector('b')).color;
+      root.dataset.preset = 'neon';
+      const dark = w.getComputedStyle(sl).backgroundColor;
+      const darkInk = w.getComputedStyle(sl.querySelector('b')).color;
+      root.dataset.preset = old;
+      wrap.remove();
+      const white = c => /rgba?\(255,\s*255,\s*255/.test(c);
+      return white(light) && white(dark) && light !== dark && lightInk !== darkInk
+        ? `light=${light} dark=${dark}` : false;
+    });
+    t('vpn: 独立窗格两栏样式（侧栏 / 内容区 / 分页隐藏 / 核心双列 / 标签计数）', () => {
+      const cssText = Array.from(d.styleSheets).flatMap(ss => {
+        try { return Array.from(ss.cssRules).map(r => r.cssText); } catch (e) { return []; }
+      }).join('\n');
+      return /\.vpn-win\s*\{/.test(cssText) && /\.vpn-side\s*\{/.test(cssText) &&
+        /\.vpn-main\s*\{/.test(cssText) && /\.vpn-pane\[hidden\]\s*\{/.test(cssText) &&
+        /\.vpn-core-grid\s*\{/.test(cssText) && /\.vpn-tab\s*\{/.test(cssText) &&
+        /\.vpn-tab em\s*\{/.test(cssText);
+    });
+    t('tiles: 控制面板隐藏宿主下 mountAll 默认跳过（force 显式放行）', () =>
+      /hiddenHost/.test(String(w.Tiles.mountAll)) && /force !== true/.test(String(w.Tiles.mountAll)));
 
     const fail = results.filter(r => !r.ok);
     document.getElementById('out').innerHTML = results.map(r =>

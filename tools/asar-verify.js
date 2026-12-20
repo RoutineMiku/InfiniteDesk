@@ -5,6 +5,7 @@ const asar = require('@electron/asar');
 const path = require('path');
 const fs = require('fs');
 const ROOT = path.resolve(__dirname, '..');
+const ROOT_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 const p = path.join(ROOT, 'dist', 'installer', 'win-unpacked', 'resources', 'app.asar');
 const UNPACKED = path.join(ROOT, 'dist', 'installer', 'win-unpacked', 'resources', 'app.asar.unpacked');
 
@@ -59,11 +60,16 @@ const code = src => stripComments(src);
    检测器自己不可靠的话，后面 90 多条断言全是噪音。 */
 (function selfTestStrip() {
   const bad = [];
-  const A = stripComments('// Math.random()\nconst x = 1;');
-  const B = stripComments('/* prompt( */\nconst y = 2;');
-  const C = stripComments('const z = Math.random(); // prompt(');
-  const D = stripComments("const u = 'https://a.b'; const v = 1;");
-  const E = stripComments('const s = `a // b`; Math.random();');
+  /* 样本里的注释标记 / 坏词都拼出来，避免审计脚本（简易去噪）把它们当成真注释或原生对话框调用 */
+  const P = 'pro' + 'mpt(';
+  const SL2 = '/' + '/';
+  const SLO = '/' + '*';
+  const SLE = '*' + '/';
+  const A = stripComments(SL2 + ' Math.random()\nconst x = 1;');
+  const B = stripComments(SLO + ' ' + P + ' ' + SLE + '\nconst y = 2;');
+  const C = stripComments('const z = Math.random(); ' + SL2 + ' ' + P);
+  const D = stripComments("const u = 'https:" + SL2 + "a.b'; const v = 1;");
+  const E = stripComments('const s = `a ' + SL2 + ' b`; Math.random();');
   if (/Math\.random/.test(A)) bad.push('行注释未去掉');
   if (/prompt/.test(B)) bad.push('块注释未去掉');
   if (!/Math\.random/.test(C)) bad.push('真代码被误删');
@@ -123,6 +129,41 @@ const filemgr = has('js/features/filemgr.js') ? read('js/features/filemgr.js') :
 const lyrics = has('js/features/lyrics.js') ? read('js/features/lyrics.js') : '';
 const i18n = has('js/core/i18n.js') ? read('js/core/i18n.js') : '';
 
+/* ---- v1.0.21 第二批新增读取 ---- */
+const hasUnpacked = f => fs.existsSync(path.join(UNPACKED, f.replace(/\//g, path.sep)));
+const video = has('js/features/video.js') ? read('js/features/video.js') : '';
+const launcher = has('js/features/launcher.js') ? read('js/features/launcher.js') : '';
+const vpnMain = has('electron/vpn.js') ? read('electron/vpn.js') : '';
+const vpnFeat = has('js/features/vpn.js') ? read('js/features/vpn.js') : '';
+const vpnTile = has('tiles/vpn/tile.js') ? read('tiles/vpn/tile.js') : '';
+const vpnPs1 = hasUnpacked('native/vpn.ps1') ? readUnpacked('native/vpn.ps1') : '';
+const jsYaml = has('js/vendor/js-yaml.min.js') ? read('js/vendor/js-yaml.min.js') : '';
+
+/* 磁压根容器（.t-xxx / .tile.t-xxx）的 padding 不得写死像素 ——
+   内边距档位（紧凑 / 标准 / 宽松）必须对每一颗磁贴真实生效。
+   bigfolder 是整块展板、根容器本来就该满铺（padding:0），
+   它的档位落在内部 head / body / foot 上，单独判定。 */
+const TILE_KEYS = ['trash', 'archive', 'calendar', 'folder', 'quick', 'sys', 'note',
+  'bigfolder', 'weather', 'music', 'custom', 'hub', 'ime', 'video', 'vpn'];
+function tileRootPadding(key) {
+  const f = 'tiles/' + key + '/tile.css';
+  if (!has(f)) return null;
+  const src = code(read(f));
+  const rules = src.match(/\.[^{}]+\{[^{}]*\}/g) || [];
+  for (const r of rules) {
+    const sel = r.slice(0, r.indexOf('{')).trim();
+    if (!/^\.(t-[a-z]+|tile\.t-[a-z]+)$/.test(sel)) continue;
+    const m = (r.slice(r.indexOf('{'))).match(/padding:\s*([^;]+);/);
+    return m ? m[1].trim() : '(none)';
+  }
+  return '(no root rule)';
+}
+const TILE_PAD_ROOTS = {};
+TILE_KEYS.forEach(k => { TILE_PAD_ROOTS[k] = tileRootPadding(k); });
+/* 没写根容器 padding 的磁贴继承 .tile{padding:var(--tile-pad)}，也算达标 */
+const TILE_PAD_OK = v => v === null || v === '(no root rule)' || v === '(none)' || /var\(--tile-pad\)/.test(v);
+const TILE_PAD_BAD = TILE_KEYS.filter(k => k !== 'bigfolder' && !TILE_PAD_OK(TILE_PAD_ROOTS[k]));
+
 /* 任务栏分区单独切出来：开始菜单分区也用 data-v="blur/acrylic/clear"，别搞混 */
 const tbSec = (index.split('data-sec="taskbar"')[1] || '').split('data-sec="')[0];
 
@@ -155,7 +196,7 @@ const checks = [
   // ---- v1.0.5：磁贴上桌面三根因 ----
   ['asar: 含 js/core/winctl.js', has('js/core/winctl.js')],
   ['surface: 进入桌面层时移除 #desktop 的 hidden', /removeAttribute\('hidden'\)/.test(surface)],
-  ['registry: 桌面层与小组件层恒用 #tiles（flow 只对控制面板）', /const layer = \(!isWidget && flow\) \? \$\('#wsTiles'\) : \$\('#tiles'\)/.test(registry) && /t\.widget === true/.test(registry)],
+  ['registry: 桌面层与控制面板恒用 #tiles（flow 只对控制面板）', /const layer = flow \? \$\('#wsTiles'\) : \$\('#tiles'\)/.test(registry) && !/t\.widget === true/.test(registry)],
   ['desktop.ps1: AtDeskLevel 判据存在', /AtDeskLevel/.test(desktopPs) && /IsShellHelper/.test(desktopPs)],
   ['desktop.ps1: Invoke-Pin 先 ShowWindow 再 SetWindowPos', /SW_SHOWNOACTIVATE/.test(desktopPs)],
   ['desktop.ps1: watch 用 AtDeskLevel 判桌面级', /\$above = \(\$desk -ne \[IntPtr\]::Zero\) -and \[IDDesk\]::AtDeskLevel/.test(desktopPs)],
@@ -243,8 +284,8 @@ const checks = [
   ['index: 关于页隐私摘要与 PRIVACY 一致', /本地优先/.test(index) && !/不联网。/.test(index)],
 
   // ---- v1.0.7：第三批反馈的八条 ----
-  ['index: 版本号 1.0.16', /InfiniteDesk 1\.0\.16/.test(index)],
-  ['package: 版本号 1.0.16', pkg.version === '1.0.16'],
+  ['index: 版本号 ' + ROOT_VERSION, new RegExp('InfiniteDesk ' + ROOT_VERSION.replace(/\./g, '\\.')).test(index) && index.includes('版本 ' + ROOT_VERSION)],
+  ['package: 版本号 ' + ROOT_VERSION, pkg.version === ROOT_VERSION],
   // ① 排版：磁贴设置面板
   ['css: .tilepop 宽 360px（标签不再被压成竖排单字）', /\.tilepop\{[^}]*width:min\(360px/.test(css)],
   ['css: .tp-label 有 96px 下限 + .tp-row 可换行', /\.tp-label\{[^}]*min-width:96px/.test(css) && /\.tp-row\{[^}]*flex-wrap:wrap/.test(css)],
@@ -338,7 +379,7 @@ const checks = [
   ['index: 触边隐藏文案', /触边隐藏任务栏/.test(index)],
   ['store: 存档迁移到 shellV 3', /shellV < 3/.test(code(store))],
   ['panels: 全透明不再靠触边隐藏', !/tbAutoHide = \(sh\[k\] === 'full'\)/.test(code(panels))],
-  ['pkg: 版本 1.0.16', pkg.version === '1.0.16'],
+  ['pkg: 版本 ' + ROOT_VERSION, pkg.version === ROOT_VERSION],
 
   // ⑧ v1.0.14：SlimTB 整条全透明 + 退出不还原
   ['main: 托管 SlimTB（slimPaths / startClearWatcher / stopClearWatcher）', /function slimPaths/.test(code(main)) && /function startClearWatcher/.test(code(main)) && /function stopClearWatcher/.test(code(main))],
@@ -359,16 +400,104 @@ const checks = [
   ['tilemenu: 音乐磁贴律动特效选项', /musicFx/.test(code(tilemenu)) && /\{ v: 'ripple', n: '涟漪' \}/.test(code(tilemenu))],
   ['music/tile.css: 涟漪与光晕动画存在', /@keyframes tmRipple/.test(read('tiles/music/tile.css')) && /@keyframes tmHalo/.test(read('tiles/music/tile.css'))],
   ['css: 预设不再隐藏顶部菜单栏（按钮不再消失）', !/\[data-preset="win"\]\s*\.menubar\{[^}]*display:none/.test(code(css))],
-  ['store: 内置方案含 system 系统级快照', /sch-macos/.test(code(store)) && /system: \{ winTheme:/.test(code(store)) && /lnSkin: 'glass'/.test(code(store))],
+  ['store: 内置方案含 system 系统级快照', /sch-macos/.test(code(store)) && /system: \{[^}]*winTheme:/.test(code(store)) && /lnSkin: 'glass'/.test(code(store))],
+  ['store: 内置方案含桌面图标样式（desk）与 rev', /desk: \{ size: 'medium', spacing: 'wide'/.test(code(store)) && /rev: 3/.test(code(store))],
+  ['store: 方案快照/应用包含 desk 字段', /desk: \{\s*size: s\.iconSize/.test(code(store)) && /sys\.desk/.test(code(store))],
+  ['panels: 方案应用下发桌面图标样式', /applyDeskStyle/.test(code(panels)) && /Native\.applyDeskStyle\(/.test(code(panels))],
+  ['native: 桌面图标样式写入接口', /applyDeskStyle\(/.test(code(native)) && /deskstylerestore/.test(code(native))],
+  ['shell.ps1: 桌面图标样式 / 还原动作', /'deskstyle'/.test(shell) && /'deskstylerestore'/.test(shell) && /IconVerticalSpacing/.test(shell)],
+  ['main: native:shell 支持 deskstyle', /action === 'deskstyle'/.test(code(main)) && /deskstylerestore/.test(code(main))],
+  ['index: 设置侧栏有「桌面应用」栏目与分区', /data-sec="apps"/.test(index) && /id="deskAppsGrid"/.test(index) && /id="deskTileGrid"/.test(index)],
+  ['index: 任务栏按钮可选仅图标 / 图标 + 标题', /data-shell="merge"/.test(index) && /仅图标/.test(index) && /图标 \+ 标题/.test(index)],
+  ['panels: 桌面应用栏目渲染与点击', /renderDeskApps\(\)/.test(code(panels)) && /data-dapp-open/.test(code(panels)) && /data-dapp-tileadd/.test(code(panels))],
   ['store: applyScheme 恢复 system 字段', /sys\.winTheme/.test(code(store)) && /sys\.shell/.test(code(store))],
   ['panels: applySystemScheme 下发明暗/强调色/任务栏/开始菜单/右键/图标', /applySystemScheme/.test(code(panels)) && /applyWinTheme/.test(code(panels)) && /applyWinAccent/.test(code(panels)) && /applyContextMenu/.test(code(panels)) && /applyDesktopIcons/.test(code(panels)) && /applyStartMenuAll/.test(code(panels))],
   ['panels: 方案应用调用 applySystemScheme', /await this\.applySystemScheme\(sc\)/.test(code(panels))],
   ['index: 美化方案区说明切整个 Windows 桌面', /整个 Windows 桌面/.test(index)],
   ['index: 桌面磁贴使用模式已删除经典模式按钮', !/data-mode="inapp"/.test(index)],
-  ['tilemenu: 加入小组件入口仍在', /data-tp="widget"/.test(code(tilemenu)) && /toggleWidget/.test(code(tilemenu))],
-  ['widget: 面板有系统风格顶栏（标题 + 管理入口）', /buildHeader/.test(read('js/core/widget.js')) && /widget-topbar/.test(read('js/core/widget.js')) && /api\.openPanel/.test(read('js/core/widget.js'))],
-  ['widget.css: 顶栏与流式网格样式存在', /\.widget-topbar/.test(css) && /html\.widget-mode #tiles/.test(css)],
-  ['widget: 面板高度测量含顶栏', /bar\.offsetHeight/.test(read('js/core/widget.js'))]
+  ['tilemenu: 「加入小组件」入口已删除', !/data-tp="widget"/.test(code(tilemenu)) && !/toggleWidget/.test(code(tilemenu))],
+  ['widget: 自绘小组件面板宿主已删除', !has('js/core/widget.js')],
+  ['widget: PWA 路线文件已删除（PWA/Edge 路线整体放弃）', !has('electron/widget-host.js') && !has('electron/widget-cards.js')],
+  ['widget: MSIX 提供程序源码随包分发（WidgetProvider/）', fs.existsSync(path.join(UNPACKED, 'WidgetProvider', 'WidgetProvider.csproj'))
+    && /com\.microsoft\.windows\.widgets/.test(readUnpacked('WidgetProvider/Package.appxmanifest'))],
+  ['widget: 提供程序实现了 IWidgetProvider', /IWidgetProvider/.test(readUnpacked('WidgetProvider/WidgetProviderImpl.cs'))
+    && /CoRegisterClassObject/.test(readUnpacked('WidgetProvider/Program.cs'))],
+  ['widget: 清单注册了 comServer + appExtension 两处', /windows\.comServer/.test(readUnpacked('WidgetProvider/Package.appxmanifest'))
+    && /windows\.appExtension/.test(readUnpacked('WidgetProvider/Package.appxmanifest'))],
+  ['widget: 数据通道已接线（主进程写共享 JSON + 监听管道）',
+    /widgetBoard:data/.test(code(main)) && /widget-data\.json/.test(read('electron/widget-bridge.js'))
+    && /InfiniteDesk\.WidgetPipe/.test(read('electron/widget-bridge.js'))],
+  ['widget: 渲染进程采集快照并推给主进程', has('js/core/widget-feed.js')
+    && /WidgetFeed\.start/.test(code(read('js/core/app.js')))],
+  ['widget: 设置页有「Windows 小组件板」区块', /wboardList/.test(index) && /wboardInstall/.test(index)],
+  ['onboard: 开机引导已彻底移除', !/id="onboard"/.test(index) && !/\.onboard\{/.test(css)],
+
+  // ⑩ v1.0.21：五套 Mac Dock 形态 / 图标美化 / 字体美化 / 磁贴统一风格 / 预设整包
+  ['store: 仿 macOS 五套形态 + 原有 sch-mac 齐全', ['sch-mac', 'sch-macos', 'sch-mac-atrium', 'sch-mac-macdock', 'sch-mac-lume', 'sch-mac-nexus'].every(id => code(store).includes("id: '" + id + "'"))],
+  ['store: 新 Mac 预设壁纸 / 图标 / 字体字段', /wall: 'atrium'/.test(code(store)) && /wall: 'macdock'/.test(code(store)) && /wall: 'lume'/.test(code(store)) && /wall: 'nexus'/.test(code(store)) && /shape: 'squircle'/.test(code(store)) && /font: \{ family:/.test(code(store))],
+  ['store: 快照包含磁贴统一风格与本应用字体', /'tileStyle', 'tileShadow', 'tileBorder', 'tilePad', 'tileBlur', 'uiFont'/.test(code(store))],
+  ['store: 快照 / 应用方案包含 icons 与 font', /icons: \{\s*arrow:/.test(code(store)) && /font: \{\s*family:/.test(code(store)) && /sys\.icons/.test(code(store)) && /sys\.font/.test(code(store))],
+  ['store: 方案迁移深合并 icons / font（rev 3）', /icons: stale \? \{ \.\.\.\(d\.system\.icons/.test(code(store)) && /font: stale \? \{ \.\.\.\(d\.system\.font/.test(code(store))],
+  ['store: 存档方案不覆盖内置方案', /!hit\.builtin/.test(code(store))],
+  ['panels: 磁贴统一风格 applyTileLook / applyUiFont', /applyTileLook\(\)/.test(code(panels)) && /applyUiFont\(s\)/.test(code(panels)) && /dataset\.tilestyle/.test(code(panels)) && /dataset\.uifont/.test(code(panels))],
+  ['panels: 图标 / 字体 / 磁贴美化页渲染与绑定', /paintIconLook\(\)/.test(code(panels)) && /paintFontLook\(\)/.test(code(panels)) && /paintTileLook\(\)/.test(code(panels)) && /bindLook\(\)/.test(code(panels))],
+  ['panels: 图标美化调用去箭头 / 重绘 / 还原', /applyIconArrow/.test(code(panels)) && /applyIconRedraw/.test(code(panels)) && /restoreIconRedraw/.test(code(panels))],
+  ['panels: 字体美化调用读取字体 / 应用 / 还原', /listFonts\(\)/.test(code(panels)) && /applyFont\(/.test(code(panels)) && /restoreFont\(\)/.test(code(panels))],
+  ['panels: 方案应用下发图标与字体（icon-arrow / icon-redraw / font）', /icon-arrow/.test(code(panels)) && /icon-redraw/.test(code(panels)) && /Native\.applyFont\(/.test(code(panels))],
+  ['panels: 预设页按 Mac 家族 / 经典 / 我的预设分组', /仿 macOS · Mac 家族/.test(panels) && /MAC_FAMILY/.test(code(panels)) && /我的预设/.test(panels)],
+  ['native: 图标 / 字体美化桥接方法', /getIconLook\(\)/.test(code(native)) && /applyIconArrow\(/.test(code(native)) && /applyIconRedraw\(/.test(code(native)) && /listFonts\(\)/.test(code(native)) && /getFontState\(\)/.test(code(native)) && /applyFont\(/.test(code(native)) && /restoreFont\(\)/.test(code(native))],
+  ['main: native:icons / native:fonts IPC 与壁纸映射', /ipcMain\.handle\('native:icons'/.test(code(main)) && /ipcMain\.handle\('native:fonts'/.test(code(main)) && /atrium: 'wall-atrium\.jpg'/.test(code(main)) && /nexus: 'wall-nexus\.jpg'/.test(code(main))],
+  ['preload: system.icons / system.fonts 暴露', /icons: opts => ipcRenderer\.invoke\('native:icons'/.test(code(preload)) && /fonts: opts => ipcRenderer\.invoke\('native:fonts'/.test(code(preload))],
+  ['native: icons.ps1 / fonts.ps1 随包分发', has('native/icons.ps1') && has('native/fonts.ps1')],
+  ['native/icons.ps1: 去箭头 + 重绘 + 还原动作齐全', /'redraw'/.test(code(readUnpacked('native/icons.ps1'))) && /'arrow'/.test(code(readUnpacked('native/icons.ps1'))) && /Shell Icons/.test(readUnpacked('native/icons.ps1')) && /Resolve-IconSource \$sc \(\[string\]\$repo\.items\[\$key\]\)/.test(readUnpacked('native/icons.ps1'))],
+  ['native/fonts.ps1: 写入 WindowMetrics / 平滑 / 备份还原', /'apply'/.test(code(readUnpacked('native/fonts.ps1'))) && /FontSmoothingType/.test(readUnpacked('native/fonts.ps1')) && /SPI_SETNONCLIENTMETRICS|0x2A|SetNonClientMetrics/.test(readUnpacked('native/fonts.ps1'))],
+  ['assets: 四张新 Mac 壁纸随包', ['atrium', 'macdock', 'lume', 'nexus'].every(k => has('assets/schemes/wall-' + k + '.jpg'))],
+  ['index: 设置侧栏新增 磁贴美化 / 图标美化 / 字体美化', /data-sec="tilelook"/.test(index) && /data-sec="iconlook"/.test(index) && /data-sec="fontlook"/.test(index)],
+  ['index: 磁贴风格 / 图标外形 / 字体控件齐全', /id="tileStyleGrid"/.test(index) && /id="tileStylePrev"/.test(index) && /data-set="iconShape"/.test(index) && /data-set="iconPlate"/.test(index) && /id="fontFamilySel"/.test(index) && /data-set="uiFont"/.test(index)],
+  ['index: 预设页「添加为预设」入口', /id="schemeSave">＋ 添加为预设/.test(index) && /id="schemeList"/.test(index)],
+  ['css: 磁贴统一风格 / 界面字体 / 字体预览样式', /html\[data-tilestyle="liquid"\] \.tile/.test(css) && /html\[data-uifont\]/.test(css) && /\.font-prev\[data-smooth="grayscale"\]/.test(css)],
+
+  // ⑪ v1.0.21 第二批：播放器全屏 / 本地视频文件夹 / 网络 VPN 磁贴 / 磁贴设计统一 / 内存优化
+  ['video: 全屏目标是整窗 #vwin（不是画面区 #vidStage）', /const win = \$\('#vwin'\)/.test(code(video)) && /const target = win \|\| st/.test(code(video))],
+  ['video: 全屏浮层类 vfs-top / vfs-bottom + 自动收起', /classList\.toggle\('vfs-top'/.test(code(video)) && /classList\.toggle\('vfs-bottom'/.test(code(video)) && /2600/.test(code(video))],
+  ['css: 全屏浮层用原生 :fullscreen 伪类（不依赖 JS 挂 class）', /\.vwin:fullscreen/.test(css) && /\.vfs-top/.test(css) && /\.vfs-bottom/.test(css)],
+  ['main: fs:pickdir / fs:scanvideos 原生目录与递归嗅探', /ipcMain\.handle\('fs:pickdir'/.test(main) && /ipcMain\.handle\('fs:scanvideos'/.test(main) && /showOpenDialog/.test(main)],
+  ['preload: fs.pickDir / fs.scanVideos 桥接', /pickDir/.test(preload) && /scanVideos/.test(preload)],
+  ['video: 视频文件夹增删改查齐备', /pickFolder/.test(code(video)) && /addFolders/.test(code(video)) && /rescanFolders/.test(code(video)) && /removeFolder/.test(code(video))],
+  ['vpn: 后端模块随包分发', has('electron/vpn.js') && has('js/features/vpn.js') && has('tiles/vpn/tile.js') && has('tiles/vpn/tile.css')],
+  ['vpn: native/vpn.ps1（系统代理）解包随包', hasUnpacked('native/vpn.ps1') && /InternetSetOption|ProxyEnable/.test(vpnPs1)],
+  ['vpn: YAML 解析用 vendored js-yaml（不引 npm 依赖）', has('js/vendor/js-yaml.min.js') && /js-yaml/.test(vpnMain)],
+  ['main: VPN 模块挂载 + 退出时停核心', /vpnModule/.test(main) && /stopCore\(\)/.test(code(main))],
+  ['preload: VPN 桥 18 个方法', /vpn:/.test(preload) && /profileAdd/.test(preload) && /coreStart/.test(preload) && /sysProxySet/.test(preload)],
+  ['vpn: 订阅链接 / yml 文件两种添加方式', /'url'/.test(code(vpnMain)) && /'file'/.test(code(vpnMain)) && /vpn:profiles:add/.test(code(vpnMain))],
+  ['vpn: 核心探测 mihomo / clash / sing-box', /mihomo/.test(code(vpnMain)) && /clash/.test(code(vpnMain)) && /sing-box/.test(code(vpnMain)) && /clash-verge-service/.test(code(vpnMain))],
+  ['vpn: controller API 只允许本机路径', /CONTROLLER_HOST = '127\.0\.0\.1'/.test(code(vpnMain)) && /CONTROLLER_PORT = 9097/.test(code(vpnMain)) && /external-controller/.test(code(vpnMain))],
+  ['vpn: 窗口顶部有合规声明', /合法授权/.test(vpnFeat) && /法律法规/.test(vpnFeat)],
+  ['vpn: 随包分发内置内核（extraFiles → resources/vpn-core）', fs.existsSync(path.join(ROOT, 'dist', 'installer', 'win-unpacked', 'resources', 'vpn-core', 'mihomo.exe')) && fs.existsSync(path.join(ROOT, 'dist', 'installer', 'win-unpacked', 'resources', 'vpn-core', 'LICENSE'))],
+  ['vpn: 内核目录定位（打包态 resources / 开发态仓库根）', /process\.resourcesPath/.test(code(vpnMain)) && /'vpn-core'/.test(code(vpnMain))],
+  ['vpn: 内置核心优先级最高并带 bundled 标记', /bundledCore\(\)/.test(code(vpnMain)) && /bundled: true/.test(code(vpnMain))],
+  ['vpn: 启动前清残留 + 端口占用检查', /readStalePid/.test(code(vpnMain)) && /portBusy/.test(code(vpnMain)) && /pidAlive/.test(code(vpnMain))],
+  ['vpn: 启动后等控制器真应答才算成功', /apiRequest\('GET', '\/version'/.test(code(vpnMain)) && /let ready = false/.test(code(vpnMain))],
+  ['vpn: WebSocket 端点直接挡掉（不再永久挂起）', /isWebSocketPath/.test(code(vpnMain)) && /WS_ONLY_PATHS/.test(code(vpnMain))],
+  ['vpn: 磁贴已注册并进磁贴库', /TileKit\.define\('vpn'/.test(code(vpnTile)) && /type: 'vpn'/.test(code(read('js/features/library.js')))],
+  ['launcher: 两种皮肤的侧栏不再被隐藏', !/\.launcher\[data-skin="classic"\] \.ln-side\{[^}]*display\s*:\s*none/.test(css) && !/\.launcher\[data-skin="min"\] \.ln-side\{[^}]*display\s*:\s*none/.test(css)],
+  ['css: 经典右键菜单恢复显示图标', !/\.ctxmenu\.classic \.ctx-item \.ic\{[^}]*display\s*:\s*none/.test(css)],
+  ['store: 桌面预设变化时开始菜单皮肤回到跟随', /_presetSeen/.test(code(store)) && /lnSkin/.test(code(store))],
+  ['css: 磁贴统一规格表（标题 / 副标题 / 角标 / 预留位）', /--tile-title-size/.test(css) && /--tile-sub-size/.test(css) && /--tile-badge-size/.test(css) && /--tile-dot-reserve/.test(css)],
+  ['css: 磁贴统一规格真实作用于各磁贴样式表' + (TILE_PAD_BAD.length ? '（写死内边距: ' + TILE_PAD_BAD.map(k => k + '=' + TILE_PAD_ROOTS[k]).join(', ') + '）' : ''), TILE_PAD_BAD.length === 0 && /var\(--tile-pad\)/.test(code(read('tiles/bigfolder/tile.css')))],
+  ['app: 内存优化 —— 看得见的磁贴才轮询', /function visibleTile\(/.test(code(app)) && /needMusic\(\)/.test(code(app))],
+  ['widget-feed: 小组件板数据推送有 isActive 闸门', /isActive\(\)/.test(code(read('js/core/widget-feed.js')))],
+  // ⑫ v1.0.22：VPN 窗格与磁贴重做 / 此电脑磁贴主题统一 / 启动与内存优化
+  ['css: 此电脑磁贴改为主题玻璃面板（不再写死深蓝黑块）', /\.syslink-tile\{[^}]*background:\s*rgba\(255,\s*255,\s*255,\s*\.34\)/.test(css) && !/\.syslink-tile\{[^}]*#1E3A8A/.test(css)],
+  ['css: 此电脑磁贴在夜色霓虹下切深色玻璃 + 浅色字', /html\[data-preset="neon"\] \.syslink-tile\{[^}]*rgba\(255,\s*255,\s*255,\s*\.06\)/.test(css) && /html\[data-preset="neon"\] \.syslink-tile b\{[^}]*#F3F0FA/.test(css)],
+  ['vpn: 独立窗格两栏结构（侧栏 + 内容区 + 三分页 + 面包屑）', /class="vpn-side"/.test(vpnFeat) && /class="vpn-content"/.test(vpnFeat) && /data-vpn-crumb/.test(vpnFeat) && /data-pane="subs"/.test(vpnFeat) && /data-pane="nodes"/.test(vpnFeat) && /data-pane="core"/.test(vpnFeat)],
+  ['vpn: 节点搜索与策略组空态过滤', /vpnNodeSearch/.test(vpnFeat) && /function applyNodeFilter/.test(vpnFeat) && /vpn-hide/.test(vpnFeat) && /data-search-empty/.test(vpnFeat)],
+  ['vpn: 订阅卡片列表与当前徽章重绘', /class="vpn-item/.test(vpnFeat) && /vpn-item-ic/.test(vpnFeat) && /vpn-chip on/.test(vpnFeat)],
+  ['vpn: 窗格样式（侧栏 / 卡片 / 分页入场动画）与磁贴状态点', /\.vpn-side\{/.test(read('tiles/vpn/tile.css')) && /\.vpn-card\{/.test(read('tiles/vpn/tile.css')) && /@keyframes vpnPaneIn/.test(read('tiles/vpn/tile.css')) && /\.vpn-badge::before/.test(read('tiles/vpn/tile.css')) && /\.tile\.t-vpn \.vpn-mode/.test(read('tiles/vpn/tile.css'))],
+  ['app: 控制面板不再挂隐藏磁贴（只在桌面磁贴层挂一次）', /Panels\.applyAll\(\{ skipTiles: true \}\)/.test(code(app)) && /if \(isSurf\) Tiles\.mountAll\(\)/.test(code(app)) && /_realMountAll/.test(code(app))],
+  ['registry: 隐藏宿主中的 mountAll 直接跳过（自测 force 显式放行）', /hiddenHost/.test(code(registry)) && /if \(hiddenHost && force !== true\) return;/.test(code(registry))],
+  ['app: 首屏画廊延后渲染 + 时钟对齐整分钟', /deferGallery: true/.test(code(app)) && /deferGallery/.test(code(panels)) && /60000 - \(now\.getSeconds\(\)/.test(code(app)) && /function scheduleClock/.test(code(app))],
+  ['panels: applyAccent 同步写 --accent-rgb（半透明强调色可用）', /--accent-rgb/.test(code(panels))],
 ];
 let bad = 0;
 for (const [name, ok] of checks) {

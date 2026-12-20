@@ -7,7 +7,8 @@
 
 /* --- 便签 --- */
 .t-note{ display:flex; flex-direction:column; gap:6px; }
-.t-note .tile-label{ color:#B07B12; }
+/* v1.0.21：便签的琥珀色改成可覆盖的变量（语义色，但不再写死在选择器里） */
+.t-note .tile-label{ color: var(--tile-note-color, #B07B12); }
 .note-body{ font-size:11.5px; line-height:1.55; color:var(--ink-2); outline:none; cursor:text; }
 .note-body:focus{ background:rgba(255,255,255,.4); border-radius:6px; padding:2px 4px; margin:-2px -4px; }
 .note-body s{ color:var(--ink-3); }

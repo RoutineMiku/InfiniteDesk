@@ -27,9 +27,13 @@ echo "写入应用文件 ..."
 APP="$OUT/resources/app"
 mkdir -p "$APP/electron"
 cp index.html package.json LICENSE.md PRIVACY.md THIRD-PARTY-NOTICES.md "$APP/"
-cp -r css js assets brand native samples "$APP/"
+cp -r css js tiles assets brand samples "$APP/"
 cp -r docs "$APP/docs"
-cp electron/main.js electron/preload.js "$APP/electron/"
+# native：排除小组件提供程序的编译输出（bin/obj），便携版不带 100MB 中间产物
+mkdir -p "$APP/native/widget-provider"
+( cd native && find . -mindepth 1 -maxdepth 1 ! -name widget-provider -exec cp -r {} "$APP/native/" \; )
+( cd native/widget-provider && find . -mindepth 1 -maxdepth 1 ! -name bin ! -name obj -exec cp -r {} "$APP/native/widget-provider/" \; )
+cp electron/main.js electron/preload.js electron/widget-bridge.js "$APP/electron/"
 
 echo "生成便携版压缩包 ..."
 python - "$OUT" "$ROOT/dist/$NAME-$VER-win64.zip" <<'PY'

@@ -2,7 +2,8 @@
    快捷开关磁贴样式（js/tiles/quick/）
    ============================================================ */
 
-.t-quick{ display:flex; flex-direction:column; padding:10px 12px 11px; }
+/* v1.0.21：内边距统一走 --tile-pad */
+.t-quick{ display:flex; flex-direction:column; padding: var(--tile-pad); }
 .qgrid{ display:grid; gap:5px; margin-top:7px; flex:1; min-height:0; }
 .qgrid.qn-4{ grid-template-columns:repeat(4,1fr); }
 .qgrid.qn-6{ grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(2,1fr); }

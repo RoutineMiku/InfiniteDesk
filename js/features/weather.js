@@ -148,8 +148,11 @@
         const d = await fetchJson(p.url, 6000);
         const v = p.pick(d || {});
         if (v && typeof v.lat === 'number' && !isNaN(v.lat) && typeof v.lon === 'number' && !isNaN(v.lon)) {
+          const same = (State.lat === v.lat && State.lon === v.lon);
           State.lat = v.lat; State.lon = v.lon;
           State.source = 'live';
+          /* 坐标跟上次一模一样 → 城市名也不会变，不必再反查一次（省一次联网） */
+          if (same && State.city) return true;
           /* 城市名按界面语言取：IP 定位接口给的是英文（Shenzhen），
              反查接口按 localityLanguage 返回 深圳市 / Shenzhen —— 显示哪个取决于界面语言。 */
           const loc = await localizedCity(State.lat, State.lon);
@@ -270,13 +273,37 @@
     return inflight;
   }
 
+  /* 天气只有磁贴（或小组件板）要显示的时候才值得去取。
+     独立功能窗格里没有磁贴（磁贴容器是空的），在那里联网定位纯属白费。 */
+  function wanted() {
+    const F = global.WidgetFeed;
+    if (F && typeof F.isActive === 'function' && F.isActive()) return true;
+    let all = null;
+    try { all = document.querySelectorAll('#tiles .tile[data-type="weather"]'); }
+    catch (e) { return false; }
+    for (let i = 0; i < all.length; i++) {
+      if (all[i] && all[i].isConnected) return true;
+    }
+    return false;
+  }
+
   function start(intervalMs) {
-    if (timer) clearInterval(timer);
+    if (timer) { clearInterval(timer); timer = null; }
     refresh();
-    timer = setInterval(() => {
+    const every = intervalMs || 10 * 60 * 1000;
+    /* 窗口看不见时把表停掉（原来只是跳过这一次，表还在），
+       重新可见时再挂回去 —— 天气十分钟才刷一次，省的是唤醒不是数据。 */
+    const arm = () => {
+      if (timer) { clearInterval(timer); timer = null; }
       if (document.hidden) return;
-      refresh();
-    }, intervalMs || 10 * 60 * 1000);
+      timer = setInterval(() => {
+        if (document.hidden) { arm(); return; }
+        if (!wanted()) return;
+        refresh();
+      }, every);
+    };
+    arm();
+    document.addEventListener('visibilitychange', arm);
   }
   function stop() { if (timer) { clearInterval(timer); timer = null; } }
 

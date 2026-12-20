@@ -627,12 +627,19 @@ if ($Action -eq 'deskicon') {
   $lnkPath = Join-Path ([Environment]::GetFolderPath('Desktop')) ($safe + '.lnk')
   $lnk = $w.CreateShortcut($lnkPath)
   $t = [string]$Target
+  $appArgs = ''
+  if ($App) { $appArgs = $App }
   if ($t -match '^shell:AppsFolder\\') {
     $lnk.TargetPath = "$env:WINDIR\explorer.exe"
     $lnk.Arguments = $t
-  } elseif ($t -and (Test-Path -LiteralPath $t)) {
+  } elseif (-not $appArgs -and $t -and (Test-Path -LiteralPath $t)) {
     $lnk.TargetPath = $t
     $lnk.WorkingDirectory = Split-Path -Parent $t
+  } elseif ($appArgs -and $t -and (Test-Path -LiteralPath $t)) {
+    # 软件功能入口：指向 InfiniteDesk 本体，参数 --popup=video / --panel=... 直接拉起对应窗格
+    $lnk.TargetPath = $t
+    $lnk.WorkingDirectory = Split-Path -Parent $t
+    $lnk.Arguments = $appArgs
   } else {
     $lnk.TargetPath = "$env:WINDIR\explorer.exe"
   }

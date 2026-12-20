@@ -511,6 +511,46 @@
       ]);
     },
 
+    /* 文件条目右键菜单（虚拟索引 / 没有桌面桥接时的回退；真实磁盘走系统右键菜单） */
+    fileMenu(e, path, isDir) {
+      const old = $('#fmCtx');
+      if (old) old.remove();
+      const box = document.createElement('div');
+      box.id = 'fmCtx';
+      box.className = 'ctxmenu';
+      box.style.left = Math.min(e.clientX, innerWidth - 260) + 'px';
+      box.style.top = Math.min(e.clientY, innerHeight - 190) + 'px';
+      const items = [
+        { label: I18N.t('打开'), icon: '#i-folder', act: () => this.openNode(path, isDir) },
+        { label: I18N.t('在资源管理器中显示'), icon: '#i-export', act: () => this.reveal(path) },
+        ...(this.isArchive(path) ? [
+          { label: I18N.t('打开压缩包'), icon: '#i-archive', act: () => this.openArchive(path) },
+          { label: I18N.t('解压到当前文件夹'), icon: '#i-export', act: () => this.extractSel(path) }
+        ] : []),
+        { sep: true },
+        { label: I18N.t('压缩为 ZIP'), icon: '#i-archive', act: () => this.compressSel(path) },
+        { label: I18N.t('重命名'), icon: '#i-note', act: () => this.rename(path) },
+        { label: I18N.t('删除'), icon: '#i-trash', act: () => this.trash(path) }
+      ];
+      box.innerHTML = items.map((it, i) =>
+        it.sep ? '<div class="ctx-sep"></div>'
+          : `<button class="ctx-item" data-ctx="${i}">${it.icon ? `<svg class="ic"><use href="${it.icon}"/></svg>` : ''}${it.label}</button>`
+      ).join('');
+      document.body.appendChild(box);
+      requestAnimationFrame(() => box.classList.add('open'));
+      box.addEventListener('click', ev => {
+        /* 必须限定 button：<html> 上挂着 data-ctx（全局右键菜单风格），
+           点菜单空白处时 closest 会一路找到 <html>，items[NaN].act 直接抛错 */
+        const b = ev.target.closest('button[data-ctx]');
+        if (!b) return;
+        box.remove();
+        items[+b.dataset.ctx].act && items[+b.dataset.ctx].act();
+      });
+      setTimeout(() => document.addEventListener('pointerdown', function off(pe) {
+        if (!box.contains(pe.target)) { box.remove(); document.removeEventListener('pointerdown', off); }
+      }), 0);
+    },
+
     renderBody() {
       const body = $('#fmBody');
       if (!body) return;
@@ -771,6 +811,16 @@
         return this.preview(path);
       }
       if (isDir) return this.go(path);
+      /* 视频文件：交给内置视频播放器（独立播放窗格），不再拉起笨重的系统默认播放器 */
+      if (/\.(mp4|mkv|webm|mov|m4v|avi|wmv|flv|ts|ogv|mpg|mpeg|3gp)$/i.test(String(path))) {
+        try {
+          if (B && B.popup && typeof B.popup.open === 'function') {
+            const r = await B.popup.open({ type: 'video', path });
+            if (r) return;
+          }
+          if (global.VideoPlayer) { global.VideoPlayer.open(path); return; }
+        } catch (e) { /* 回退系统默认程序 */ }
+      }
       const r = await FS.open(path);
       if (!r.ok) toast(I18N.t('打不开这个文件') + ' · ' + (r.error || ''), 'warn');
     },
@@ -958,51 +1008,48 @@
         if (el) this.openNode(el.dataset.node, el.dataset.dir === '1');
       });
 
-      /* 右键：文件条目出文件菜单；空白处出「新建/排序/视图/刷新」菜单 */
+      /* 右键：真实磁盘 → 调用 Windows 系统右键菜单（IContextMenu，含打开方式 /
+         发送到 / 复制为路径 / 属性以及系统安装的第三方 Shell 扩展）；
+         虚拟索引、FTP 或系统菜单宿主不可用时回退到应用内菜单。 */
+      const sysCtx = opts => {
+        const S = B && B.system;
+        if (!FS || !S || typeof S.ctxMenu !== 'function') return null;
+        try { return S.ctxMenu(opts); } catch (err) { return null; }
+      };
+      const looksReal = p => /^[a-zA-Z]:[\\/]/.test(String(p || '')) || /^\\\\/.test(String(p || ''));
       body.addEventListener('contextmenu', e => {
         const el = e.target.closest('[data-node]');
-        if (!el) { e.preventDefault(); this.blankMenu(e); return; }
+        const cx = e.clientX, cy = e.clientY;
+        if (!el) {
+          e.preventDefault();
+          if (this.real && this.mode !== 'ftp' && looksReal(this.cwd)) {
+            const p = sysCtx({ path: this.cwd, background: true });
+            if (p) {
+              p.then(r => {
+                if (!r || !r.ok) this.blankMenu({ clientX: cx, clientY: cy });
+                else setTimeout(() => this.refresh(), 260);
+              });
+              return;
+            }
+          }
+          this.blankMenu(e);
+          return;
+        }
         e.preventDefault();
         this.select(el.dataset.node);
         const path = el.dataset.node;
         const isDir = el.dataset.dir === '1';
-        const mk = (items) => {
-          const old = $('#fmCtx');
-          if (old) old.remove();
-          const box = document.createElement('div');
-          box.id = 'fmCtx';
-          box.className = 'ctxmenu';
-          box.style.left = Math.min(e.clientX, innerWidth - 260) + 'px';
-          box.style.top = Math.min(e.clientY, innerHeight - 190) + 'px';
-          box.innerHTML = items.map((it, i) =>
-            it.sep ? '<div class="ctx-sep"></div>'
-              : `<button class="ctx-item" data-ctx="${i}">${it.icon ? `<svg class="ic"><use href="${it.icon}"/></svg>` : ''}${it.label}</button>`
-          ).join('');
-          document.body.appendChild(box);
-          requestAnimationFrame(() => box.classList.add('open'));
-          box.addEventListener('click', ev => {
-            /* 同上：限定 button，避免命中 <html data-ctx> */
-            const b = ev.target.closest('button[data-ctx]');
-            if (!b) return;
-            box.remove();
-            items[+b.dataset.ctx].act && items[+b.dataset.ctx].act();
-          });
-          setTimeout(() => document.addEventListener('pointerdown', function off(pe) {
-            if (!box.contains(pe.target)) { box.remove(); document.removeEventListener('pointerdown', off); }
-          }), 0);
-        };
-        mk([
-          { label: I18N.t('打开'), icon: '#i-folder', act: () => this.openNode(path, isDir) },
-          { label: I18N.t('在资源管理器中显示'), icon: '#i-export', act: () => this.reveal(path) },
-          ...(this.isArchive(path) ? [
-            { label: I18N.t('打开压缩包'), icon: '#i-archive', act: () => this.openArchive(path) },
-            { label: I18N.t('解压到当前文件夹'), icon: '#i-export', act: () => this.extractSel(path) }
-          ] : []),
-          { sep: true },
-          { label: I18N.t('压缩为 ZIP'), icon: '#i-archive', act: () => this.compressSel(path) },
-          { label: I18N.t('重命名'), icon: '#i-note', act: () => this.rename(path) },
-          { label: I18N.t('删除'), icon: '#i-trash', act: () => this.trash(path) }
-        ]);
+        if (this.real && this.mode !== 'ftp' && looksReal(path)) {
+          const p = sysCtx({ path, background: false });
+          if (p) {
+            p.then(r => {
+              if (!r || !r.ok) this.fileMenu({ clientX: cx, clientY: cy }, path, isDir);
+              else setTimeout(() => this.refresh(), 260);
+            });
+            return;
+          }
+        }
+        this.fileMenu({ clientX: cx, clientY: cy }, path, isDir);
       });
 
       win.addEventListener('click', async e => {

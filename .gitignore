@@ -1,11 +1,14 @@
 # 依赖与打包运行时（体积过大，按需 npm i / 本地自备）
-node_modules/
-vendor/
+/node_modules/
+/vendor/
 
 # 构建产物
 dist/
 _build-tmp/
 dist_electron/
+# .NET 小组件提供程序的编译输出（约 100MB，由 tools/build-widget-provider.ps1 重建）
+native/widget-provider/bin/
+native/widget-provider/obj/
 
 # 本地运行数据、缓存与截图
 .workbuddy/
@@ -24,6 +27,16 @@ tests/**/*.jpg
 *.zip
 *.7z
 *.blockmap
+
+
+# 本地需求讨论画布 / WorkBuddy 发布辅助产物（非应用源码）
+*.miora
+.wbapp_*.genie
+
+# Microsoft Store 上架材料（本地准备，不随源码发布）
+store/
+# 例外：随包内置的代理内核二进制（GPL-3.0，许可全文见 vpn-core/LICENSE，便携/安装包构建需要）
+!vpn-core/mihomo.exe
 
 # 例外：任务栏全透明依赖的 SlimTB 运行时组件（MIT，266KB，需随源码分发）
 !native/slimtb/SlimTB.exe

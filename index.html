@@ -9,7 +9,7 @@
 <meta name="description" content="无限桌面 InfiniteDesk — Windows 11 桌面美化与磁贴工作台">
 <title>InfiniteDesk · 无限桌面</title>
 <link rel="icon" href="brand/infinitedesk-256.png">
-<link rel="stylesheet" href="css/app.css?v=127">
+<link rel="stylesheet" href="css/app.css?v=133">
 <!-- 磁贴样式：与 tiles/<类型>/ 一一对应 -->
 <link rel="stylesheet" href="tiles/weather/tile.css">
 <link rel="stylesheet" href="tiles/music/tile.css">
@@ -25,6 +25,8 @@
 <link rel="stylesheet" href="tiles/toolbox/tile.css">
 <link rel="stylesheet" href="tiles/custom/tile.css">
 <link rel="stylesheet" href="tiles/ime/tile.css">
+<link rel="stylesheet" href="tiles/video/tile.css">
+<link rel="stylesheet" href="tiles/vpn/tile.css">
 </head>
 <body>
 
@@ -84,6 +86,7 @@
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-fwd" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V6M6 12l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v13M6 12l6 6 6-6"/></symbol>
   <symbol id="i-gridview" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/></symbol>
   <symbol id="i-tool" viewBox="0 0 24 24"><path d="M15.6 3.6a4.6 4.6 0 0 0-4.3 6.3l-7 7a1.7 1.7 0 0 0 2.4 2.4l7-7a4.6 4.6 0 0 0 6.3-4.3l-2.7 2.7-2.3-2.3z"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="8" r="3.6"/><path d="M10.6 10.6 19 19M15.4 15.4l1.9-1.9M17.3 17.3l1.9-1.9"/></symbol>
@@ -96,6 +99,14 @@
   <symbol id="i-layout" viewBox="0 0 24 24"><rect x="3.4" y="4.4" width="17.2" height="15.2" rx="2"/><path d="M3.4 9.2h17.2M9.4 9.2v10.4"/></symbol>
   <symbol id="i-listview" viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></symbol>
   <symbol id="i-newfolder" viewBox="0 0 24 24"><path d="M3 7.5A2 2 0 0 1 5 5.5h4l2 2.4h8a2 2 0 0 1 2 2v7.6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11.5v5M9.5 14h5"/></symbol>
+  <symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
+  <symbol id="i-sub" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M6.5 11.5h5M6.5 14.5h8M14.5 11.5h3"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.2-1.5h6.6L16.5 7h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.8" r="3.2"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 4l3 3-3 3"/><path d="M4 11V9.5A2.5 2.5 0 0 1 6.5 7H20"/><path d="M7 20l-3-3 3-3"/><path d="M20 13v1.5A2.5 2.5 0 0 1 17.5 17H4"/></symbol>
+  <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M4 7h3.5l9 10H20"/><path d="M4 17h3.5l2.2-2.4M14 9.4L16.5 7H20"/><path d="M17 4l3 3-3 3M17 14l3 3-3 3"/></symbol>
+  <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h4l2 2.2h8a2 2 0 0 1 2 2V12"/><path d="M3 8v9.5A1.5 1.5 0 0 0 4.5 19h13.2l2.8-7H6.6z"/></symbol>
 </svg>
 
 <div class="stage" id="stage">
@@ -146,9 +157,9 @@
     <aside class="set-nav">
       <div class="set-nav-group">桌面</div>
       <button class="set-tab active" data-sec="tiles"><svg class="ic"><use href="#i-grid"/></svg>桌面磁贴</button>
+      <button class="set-tab" data-sec="tilelook"><svg class="ic"><use href="#i-sparkle"/></svg>磁贴美化</button>
       <button class="set-tab" data-sec="layout"><svg class="ic"><use href="#i-layout"/></svg>布局与整理</button>
       <button class="set-tab" data-sec="wall"><svg class="ic"><use href="#i-video"/></svg>壁纸</button>
-      <button class="set-tab" data-sec="music"><svg class="ic"><use href="#i-music"/></svg>音乐磁贴</button>
 
       <div class="set-nav-group">外观</div>
       <button class="set-tab" data-sec="look"><svg class="ic"><use href="#i-palette"/></svg>外观与主题</button>
@@ -158,17 +169,19 @@
       <button class="set-tab" data-sec="taskbar"><svg class="ic"><use href="#i-monitor"/></svg>任务栏</button>
       <button class="set-tab" data-sec="startmenu"><svg class="ic"><use href="#i-apps"/></svg>开始菜单</button>
       <button class="set-tab" data-sec="icons"><svg class="ic"><use href="#i-file"/></svg>桌面图标</button>
+      <button class="set-tab" data-sec="iconlook"><svg class="ic"><use href="#i-apps"/></svg>图标美化</button>
+      <button class="set-tab" data-sec="fontlook"><svg class="ic"><use href="#i-note"/></svg>字体美化</button>
       <button class="set-tab" data-sec="ctxmenu"><svg class="ic"><use href="#i-listview"/></svg>右键菜单</button>
       <button class="set-tab" data-sec="win"><svg class="ic"><use href="#i-bolt"/></svg>同步到 Windows</button>
 
       <div class="set-nav-group">应用</div>
+      <button class="set-tab" data-sec="apps"><svg class="ic"><use href="#i-apps"/></svg>桌面应用</button>
       <button class="set-tab" data-sec="files"><svg class="ic"><use href="#i-folder"/></svg>文件与解压</button>
       <button class="set-tab" data-sec="focus"><svg class="ic"><use href="#i-eye"/></svg>专注模式</button>
       <button class="set-tab" data-sec="perf"><svg class="ic"><use href="#i-cpu"/></svg>性能与能力</button>
 
       <div class="set-nav-group">其他</div>
       <button class="set-tab" data-sec="schemes"><svg class="ic"><use href="#i-sparkle"/></svg>美化方案</button>
-      <button class="set-tab" data-sec="plugin"><svg class="ic"><use href="#i-archive"/></svg>磁贴包</button>
       <button class="set-tab" data-sec="general"><svg class="ic"><use href="#i-sliders"/></svg>通用与启动</button>
       <button class="set-tab" data-sec="about"><svg class="ic"><use href="#i-info"/></svg>关于</button>
       <div class="set-nav-foot">本地优先 · 联网功能均可单独关闭</div>
@@ -268,7 +281,7 @@
         <div class="sec" data-sec="tiles" hidden>
           <div class="surf-note" style="margin-bottom:10px">
             <svg class="ic"><use href="#i-monitor"/></svg>
-            <div><b>磁贴直接铺在 Windows 桌面上</b><small>像桌面图标一样随手拖动、缩放、右键。磁贴可逐个「放到桌面」或「加入小组件」。</small></div>
+            <div><b>磁贴直接铺在 Windows 桌面上</b><small>像桌面图标一样随手拖动、缩放、右键。磁贴可逐个「放到桌面」。</small></div>
           </div>
 
           <h3>桌面磁贴层</h3>
@@ -285,18 +298,104 @@
             <button class="ghost-btn" id="surfHide">收起控制面板</button>
           </div>
 
-          <h3>小组件</h3>
-          <div class="surf-note" id="widgetNote">
+          <h3>Windows 小组件板</h3>
+          <div class="surf-note" id="wboardNote">
             <svg class="ic"><use href="#i-grid"/></svg>
             <div>
-              <b id="widgetTitle">还没有磁贴加入小组件</b>
-              <small id="widgetHint">磁贴除了「放到 Windows 桌面」，还可以「加入小组件」：它会挂在任务栏最左侧那个小组件按钮的正上方，鼠标压到按钮上就弹出、移开就收起。两者互斥 —— 一颗磁贴只在一个地方。在磁贴右上角的小点里选「加入小组件」即可。</small>
+              <b id="wboardTitle">把磁贴真正放进 Windows 小组件板</b>
+              <small>Windows 小组件板只接受 Adaptive Cards，且只认注册过的提供程序。MSIX 安装包内置原生小组件提供程序（WidgetProvider），安装后会自动注册进系统；你在这里勾选要发布的小组件，它会读取磁贴实时数据渲染成卡片。点「打开小组件板」，在「添加小组件」里找到 InfiniteDesk 即可。</small>
             </div>
           </div>
+          <div class="wboard-list" id="wboardList"></div>
+          <div class="quick-row" style="margin-top:10px">
+            <button class="ghost-btn" id="wboardInstall">同步小组件数据</button>
+            <button class="ghost-btn" id="wboardOpen">打开小组件板</button>
+            <button class="ghost-btn" id="wboardStop">停止服务</button>
+          </div>
+          <div class="muted" id="wboardStatus" style="margin-top:8px">检查中…</div>
 
           <h3>磁贴样式</h3>
           <p class="muted">点一下直接放到 Windows 桌面，桌面上立刻出现这个磁贴。</p>
           <div class="tg-grid" id="tileGallery"></div>
+
+          <h3>音乐磁贴 · 音源名称</h3>
+          <p class="muted">这里只是音乐磁贴里显示的音源名称，在磁贴右上角设置里也能切换音源。本软件不内置、不抓取任何第三方音乐服务，点按仅切换标签，播放由你自己的客户端完成。</p>
+          <div class="src-grid">
+            <label><span>本地</span><input class="txt" data-srcname="local" maxlength="12" placeholder="本地播放器"></label>
+            <label><span>网易云</span><input class="txt" data-srcname="netease" maxlength="12" placeholder="网易云"></label>
+            <label><span>QQ</span><input class="txt" data-srcname="qq" maxlength="12" placeholder="QQ音乐"></label>
+            <label><span>酷狗</span><input class="txt" data-srcname="kugou" maxlength="12" placeholder="酷狗"></label>
+            <label><span>Sp</span><input class="txt" data-srcname="spotify" maxlength="12" placeholder="Spotify"></label>
+          </div>
+        </div>
+
+        <!-- 4.5 磁贴美化（v1.0.21：所有磁贴统一风格） -->
+        <div class="sec" data-sec="tilelook" hidden>
+          <div class="shell-hero">
+            <span class="sh-ic look-hero-ic tile"><svg class="ic"><use href="#i-grid"/></svg></span>
+            <div class="sh-main"><b>磁贴统一风格</b><small>一次设置，软件里所有磁贴（天气 / 音乐 / 日历 / 便签 / 文件夹…）统一用同一套材质、阴影、边框与内边距；预览和桌面上立刻生效，并可随预设一起保存。</small></div>
+            <span class="tag" id="tileLookTag">玻璃</span>
+          </div>
+
+          <h3>材质风格</h3>
+          <div class="ts-grid" id="tileStyleGrid">
+            <button class="ts-card" data-tilestyle="glass"><span class="ts-swatch"></span><b>玻璃</b><small>跟随预设的毛玻璃底板，最百搭</small></button>
+            <button class="ts-card" data-tilestyle="liquid"><span class="ts-swatch"></span><b>液态玻璃</b><small>高光渐变 + 更厚的背景模糊</small></button>
+            <button class="ts-card" data-tilestyle="solid"><span class="ts-swatch"></span><b>纯色</b><small>去掉模糊，不透明更省性能</small></button>
+            <button class="ts-card" data-tilestyle="outline"><span class="ts-swatch"></span><b>描边</b><small>浅底 + 强调色细线框</small></button>
+            <button class="ts-card" data-tilestyle="neon"><span class="ts-swatch"></span><b>霓虹</b><small>强调色发光描边 + 光晕</small></button>
+            <button class="ts-card" data-tilestyle="paper"><span class="ts-swatch"></span><b>纸感</b><small>暖白纸面，零模糊零玻璃</small></button>
+          </div>
+
+          <h3>实时预览</h3>
+          <div class="ts-stage">
+            <div class="ts-prev-wrap" id="tileStylePrev"></div>
+            <div class="ts-prev-note">预览就是真实磁贴。下面调的透明度、圆角、阴影、边框、内边距、模糊会同时反映到预览与所有磁贴。</div>
+          </div>
+
+          <h3>材质与圆角</h3>
+          <div class="row">
+            <div class="row-label"><strong>磁贴透明度</strong><small>越低越通透，越高越清晰</small></div>
+            <input type="range" id="tileAlphaRange" min="30" max="96" value="66">
+            <span class="range-val" id="tileAlphaVal">66%</span>
+          </div>
+          <div class="row">
+            <div class="row-label"><strong>圆角大小</strong><small>磁贴与面板的统一圆角</small></div>
+            <input type="range" id="tileRadiusRange" min="8" max="34" value="24">
+            <span class="range-val" id="tileRadiusVal">24px</span>
+          </div>
+
+          <h3>质感细节</h3>
+          <div class="row toggle-row">
+            <div class="row-label"><strong>阴影</strong><small>无 / 轻柔 / 标准 / 立体</small></div>
+            <div class="seg inline" data-set="tileShadow">
+              <button data-v="none">无</button><button data-v="soft">轻柔</button><button data-v="standard">标准</button><button data-v="strong">立体</button>
+            </div>
+          </div>
+          <div class="row toggle-row">
+            <div class="row-label"><strong>边框</strong><small>无 / 细边 / 亮边 / 强调色</small></div>
+            <div class="seg inline" data-set="tileBorder">
+              <button data-v="none">无</button><button data-v="subtle">细边</button><button data-v="strong">亮边</button><button data-v="accent">强调色</button>
+            </div>
+          </div>
+          <div class="row toggle-row">
+            <div class="row-label"><strong>内边距</strong><small>磁贴内容离边缘的距离</small></div>
+            <div class="seg inline" data-set="tilePad">
+              <button data-v="compact">紧凑</button><button data-v="standard">标准</button><button data-v="roomy">宽松</button>
+            </div>
+          </div>
+          <div class="row toggle-row">
+            <div class="row-label"><strong>背景模糊</strong><small>纯色 / 纸感材质下不生效</small></div>
+            <div class="seg inline" data-set="tileBlur">
+              <button data-v="off">关闭</button><button data-v="soft">轻</button><button data-v="standard">标准</button><button data-v="strong">强</button>
+            </div>
+          </div>
+
+          <div class="quick-row" style="margin-top:12px">
+            <button class="ghost-btn" id="tileLookReset">恢复默认磁贴风格</button>
+            <button class="ghost-btn" id="tileLookSavePreset">存为新预设…</button>
+          </div>
+          <p class="look-state" id="tileLookState"></p>
         </div>
 
         <!-- 5 布局与整理 -->
@@ -331,20 +430,7 @@
           </div>
         </div>
 
-        <!-- 6 音乐磁贴 -->
-        <div class="sec" data-sec="music" hidden>
-          <h3>音源名称</h3>
-          <p class="muted">这里只是显示名称。本软件不内置、不抓取任何第三方音乐服务，点按仅切换标签，播放由你自己的客户端完成。</p>
-          <div class="src-grid">
-            <label><span>本地</span><input class="txt" data-srcname="local" maxlength="12" placeholder="本地播放器"></label>
-            <label><span>网易云</span><input class="txt" data-srcname="netease" maxlength="12" placeholder="网易云"></label>
-            <label><span>QQ</span><input class="txt" data-srcname="qq" maxlength="12" placeholder="QQ音乐"></label>
-            <label><span>酷狗</span><input class="txt" data-srcname="kugou" maxlength="12" placeholder="酷狗"></label>
-            <label><span>Sp</span><input class="txt" data-srcname="spotify" maxlength="12" placeholder="Spotify"></label>
-          </div>
-        </div>
-
-        <!-- 7 任务栏 -->
+        <!-- 6 任务栏 -->
         <div class="sec" data-sec="taskbar" hidden>
           <div class="shell-hero">
             <span class="sh-ic"><svg class="ic"><use href="#i-monitor"/></svg></span>
@@ -410,16 +496,20 @@
             <div class="row-label"><strong>图标大小</strong><small>小图标可以多放几个</small></div>
             <div class="seg inline" data-shell="iconSize"><button data-v="small">小</button><button data-v="default">默认</button><button data-v="large">大</button></div>
           </div>
+          <div class="row toggle-row">
+            <div class="row-label"><strong>已打开应用的按钮</strong><small>仅图标 = 像 Dock 一样只显示小图标；图标 + 标题 = 现在这种长条。切换后重启资源管理器生效</small></div>
+            <div class="seg inline" data-shell="merge">
+              <button data-v="always">仅图标</button>
+              <button data-v="whenfull">挤满才合并</button>
+              <button data-v="never">图标 + 标题</button>
+            </div>
+          </div>
 
           <details class="adv">
-            <summary>高级：搜索框 / 窗口合并 / 小组件 / 任务视图 / 显示桌面按钮</summary>
+            <summary>高级：搜索框 / 小组件 / 任务视图 / 显示桌面按钮</summary>
             <div class="row toggle-row">
               <div class="row-label"><strong>搜索框</strong><small>隐藏后可用 Win+S，或本应用的极速搜索</small></div>
               <div class="seg inline" data-shell="search"><button data-v="hidden">隐藏</button><button data-v="icon">图标</button><button data-v="box">搜索框</button></div>
-            </div>
-            <div class="row toggle-row">
-              <div class="row-label"><strong>窗口合并</strong><small>不合并 = 每个窗口独立图标（重启资源管理器后生效）</small></div>
-              <div class="seg inline" data-shell="merge"><button data-v="always">总是合并</button><button data-v="whenfull">挤满才合并</button><button data-v="never">不合并</button></div>
             </div>
             <div class="row toggle-row">
               <div class="row-label"><strong>小组件按钮</strong><small>任务栏上的天气 / 资讯入口</small></div>
@@ -607,6 +697,117 @@
           </div>
         </div>
 
+        <!-- 9.5 图标美化（v1.0.21） -->
+        <div class="sec" data-sec="iconlook" hidden>
+          <div class="shell-hero">
+            <span class="sh-ic look-hero-ic"><svg class="ic"><use href="#i-apps"/></svg></span>
+            <div class="sh-main"><b>桌面图标美化</b><small>作用于真实 Windows 桌面：去掉快捷方式左下角箭头，把桌面快捷方式统一重绘成同一外形（圆角方形 / 超椭圆 / 圆形 / 方形）并配上统一底板，让桌面风格整齐划一。</small></div>
+            <span class="tag muted-tag" id="iconLookTag">检测中…</span>
+          </div>
+
+          <h3>快捷方式箭头</h3>
+          <div class="row toggle-row">
+            <div class="row-label"><strong>快捷方式左下角的小箭头</strong><small>「去掉」后桌面上的快捷方式不再带箭头；随时可还原成系统默认</small></div>
+            <div class="seg inline" data-set="iconArrow">
+              <button data-v="keep">保留</button><button data-v="off">去掉</button>
+            </div>
+          </div>
+
+          <h3>统一外形（重绘桌面快捷方式图标）</h3>
+          <p class="look-sub">把每个桌面快捷方式的图标取出来，套进统一外形和底板后再写回快捷方式；原来的图标位置全部自动备份，「还原图标」即可恢复原样。</p>
+          <div class="ishape-grid" data-set="iconShape">
+            <button class="ishape-card" data-v="original"><span class="ishape original">✦</span><b>保持原样</b><small>不重绘</small></button>
+            <button class="ishape-card" data-v="rounded"><span class="ishape rounded">✦</span><b>圆角方形</b><small>柔和统一</small></button>
+            <button class="ishape-card" data-v="squircle"><span class="ishape squircle">✦</span><b>超椭圆</b><small>macOS 风</small></button>
+            <button class="ishape-card" data-v="circle"><span class="ishape circle">✦</span><b>圆形</b><small>圆形图标</small></button>
+            <button class="ishape-card" data-v="square"><span class="ishape square">✦</span><b>方形</b><small>直角利落</small></button>
+          </div>
+
+          <h3>统一底板</h3>
+          <div class="iplate-row" data-set="iconPlate">
+            <button class="iplate-chip" data-v="auto"><i></i>自动</button>
+            <button class="iplate-chip" data-v="light"><i></i>浅色</button>
+            <button class="iplate-chip" data-v="dark"><i></i>深色</button>
+            <button class="iplate-chip" data-v="accent"><i></i>强调色</button>
+            <button class="iplate-chip" data-v="glass"><i></i>玻璃</button>
+            <button class="iplate-chip" data-v="none"><i></i>无底</button>
+          </div>
+          <div class="row toggle-row" style="margin-top:6px">
+            <div class="row-label"><strong>图标占比</strong><small>原图标在底板里占多大；大占比更饱满，小占比留白更多</small></div>
+            <div class="seg inline" data-set="iconFit">
+              <button data-v="small">小</button><button data-v="standard">标准</button><button data-v="large">大</button>
+            </div>
+          </div>
+
+          <div class="quick-row" style="margin-top:12px">
+            <button class="btn-primary" id="iconLookApply">应用图标美化</button>
+            <button class="ghost-btn" id="iconLookOptimize">一键自动优化</button>
+            <button class="ghost-btn" id="iconLookRestore">还原图标</button>
+            <button class="ghost-btn" id="iconLookRefresh">刷新状态</button>
+          </div>
+          <p class="look-state" id="iconLookState">正在读取桌面图标状态…</p>
+          <div class="shell-note">
+            <svg class="ic"><use href="#i-shield"/></svg>
+            <p><b>说明：</b>箭头与重绘只写当前用户（HKCU）与桌面快捷方式本身，不改任何系统文件。应用后会自动重启资源管理器让桌面刷新（约数秒）。「一键自动优化」= 去掉箭头 + 按所选外形重绘 + 桌面图标统一为中等大小、宽间距、隐藏扩展名。</p>
+          </div>
+        </div>
+
+        <!-- 9.6 字体美化（v1.0.21） -->
+        <div class="sec" data-sec="fontlook" hidden>
+          <div class="shell-hero">
+            <span class="sh-ic look-hero-ic font"><svg class="ic"><use href="#i-note"/></svg></span>
+            <div class="sh-main"><b>字体美化</b><small>统一更换 Windows 界面字体（窗口标题栏、菜单、提示、桌面图标标签）的字形、字号与平滑方式，并单独设置无限桌面自己的界面字体。只写当前用户，随时还原。</small></div>
+            <span class="tag muted-tag" id="fontLookTag">检测中…</span>
+          </div>
+
+          <h3>Windows 界面字体</h3>
+          <div class="row">
+            <div class="row-label"><strong>界面字体</strong><small>标题栏 / 菜单 / 提示 / 桌面图标标签统一使用；列表读完本机已安装字体</small></div>
+            <select class="txt" id="fontFamilySel" style="max-width:230px; flex:none"><option value="system">系统默认</option></select>
+          </div>
+          <div class="row toggle-row">
+            <div class="row-label"><strong>字号</strong><small>小 / 标准 / 大 / 特大；同时影响菜单、标题栏与图标标签</small></div>
+            <div class="seg inline" data-set="fontSize">
+              <button data-v="small">小</button><button data-v="standard">标准</button><button data-v="large">大</button><button data-v="xlarge">特大</button>
+            </div>
+          </div>
+          <div class="row toggle-row">
+            <div class="row-label"><strong>字体平滑</strong><small>ClearType 最清晰，灰度更柔和，关闭可省一点性能</small></div>
+            <div class="seg inline" data-set="fontSmooth">
+              <button data-v="cleartype">ClearType</button><button data-v="grayscale">灰度</button><button data-v="off">关闭</button>
+            </div>
+          </div>
+
+          <div class="font-prev" id="fontPrev">
+            <div class="font-prev-title"><i></i><i></i><i></i><span id="fontPrevTitle">无限桌面 · 字体预览</span></div>
+            <div class="font-prev-body" id="fontPrevBody">
+              <div class="font-prev-row"><b>文件　编辑　查看　收藏　工具　帮助</b><small>菜单栏</small></div>
+              <div class="font-prev-row"><span>桌面图标标签 · 项目资料.docx</span><small>桌面 / 标签</small></div>
+              <div class="font-prev-desk"><span><i></i>此电脑</span><span><i></i>回收站</span><span><i></i>无限桌面</span></div>
+            </div>
+            <div class="font-prev-name" id="fontPrevName"></div>
+          </div>
+
+          <h3>本应用界面字体</h3>
+          <div class="row toggle-row">
+            <div class="row-label"><strong>软件内字体</strong><small>只改无限桌面自己的界面；保存进预设后随预设一键切换</small></div>
+            <div class="seg inline" data-set="uiFont">
+              <button data-v="system">跟随系统</button><button data-v="yahei">雅黑</button><button data-v="dengxian">等线</button><button data-v="kaiti">楷体</button><button data-v="simsun">宋体</button>
+            </div>
+          </div>
+
+          <div class="quick-row" style="margin-top:12px">
+            <button class="btn-primary" id="fontApply">应用到 Windows</button>
+            <button class="ghost-btn" id="fontRestore">还原系统字体</button>
+            <button class="ghost-btn" id="fontReload">刷新字体列表</button>
+          </div>
+          <p class="look-state" id="fontLookState">正在读取当前字体…</p>
+          <div class="shell-note">
+            <svg class="ic"><use href="#i-shield"/></svg>
+            <p><b>说明：</b>字体写入 <code>HKCU\Control Panel\Desktop\WindowMetrics</code> 并通过系统接口即时广播，首次修改前自动备份原来的 6 项字体与平滑设置；已打开的旧窗口标题栏需要新开窗口或重开应用后显示新字体。</p>
+          </div>
+        </div>
+
         <!-- 10 右键菜单 -->
         <div class="sec" data-sec="ctxmenu" hidden>
           <h3>Windows 右键菜单</h3>
@@ -638,6 +839,21 @@
               <button data-v="modern">现代</button><button data-v="classic">经典</button><button data-v="compact">紧凑</button>
             </div>
           </div>
+        </div>
+
+        <!-- 10.5 桌面应用 -->
+        <div class="sec" data-sec="apps" hidden>
+          <h3>桌面应用</h3>
+          <p class="muted">所有可以放到 Windows 桌面的入口都集中在这里：点<strong>打开</strong>直接进入对应功能窗口，点 <strong>+</strong> 号在真实桌面创建桌面图标，带磁贴的应用还能一键投放到桌面磁贴。</p>
+          <div class="dapp-grid" id="deskAppsGrid"></div>
+
+          <h3 style="margin-top:20px">可添加到桌面的磁贴</h3>
+          <p class="muted">全部可以添加到 Windows 桌面的磁贴（含导入的磁贴包）。点「添加到桌面」就会放到桌面上，桌面磁贴层会自动开启。</p>
+          <div class="dapp-tgrid" id="deskTileGrid"></div>
+
+          <h3 style="margin-top:20px">Windows 系统入口</h3>
+          <p class="muted">此电脑、回收站、网络等原生系统入口，同样可以放到桌面。</p>
+          <div class="dapp-sgrid" id="deskSysGrid"></div>
         </div>
 
         <!-- 11 文件与解压 -->
@@ -764,51 +980,40 @@
           </div>
         </div>
 
-        <!-- 16 美化方案 -->
+        <!-- 16 美化方案（v1.0.21：整套预设 —— 界面 / 系统外观 / 图标 / 字体 / 磁贴风格） -->
         <div class="sec" data-sec="schemes" hidden>
-          <h3>桌面风格方案</h3>
-          <p class="muted">一键切换<strong>整个 Windows 桌面</strong>的风格：系统明暗、强调色、任务栏、开始菜单、桌面图标、右键样式、Dock 栏一起变。软件自身的预设只作配套视觉，<strong>不会隐藏任何按钮</strong>。</p>
+          <h3>桌面风格预设</h3>
+          <p class="muted">一键切换<strong>整套桌面风格</strong>：把整个 Windows 桌面一起换掉 —— 桌面壁纸、窗口标题栏与边框着色、系统明暗、强调色、任务栏 <strong>Dock 栏</strong>（材质与透明度 / 对齐 / 图标大小 / <strong>仅图标或图标 + 标题</strong> / 隐藏搜索与小组件）、开始菜单、<strong>桌面图标样式</strong>（大中小 / 间距 / 扩展名）、<strong>图标美化</strong>（去快捷方式箭头 / 统一外形与底板）、<strong>字体美化</strong>（系统界面字体 / 字号 / 平滑）、<strong>磁贴统一风格</strong>与软件界面。应用时自动重启资源管理器，约需几秒钟；原壁纸与快捷方式图标会自动备份、随时可恢复。</p>
+          <p class="muted" style="margin-top:6px"><strong>仿 macOS 提供五套 Dock 形态</strong>，参照 Atrium Desktop（浮岛）、MacDock（经典毛玻璃条）、LumeDesktop（极光深色）、Nexus（玻璃反射坞）以及「从容」；卡片点<strong>一键应用</strong>即刻切换，所有参数也能在各自设置页继续微调。</p>
           <div class="scheme-current" id="schemeCurrent"></div>
-          <div class="row" style="margin-top:10px">
-            <input class="txt" id="schemeName" placeholder="方案名称，如「工作专注」" maxlength="24" style="flex:1">
-            <button class="btn-primary" id="schemeSave">保存当前方案</button>
+
+          <h3>添加预设</h3>
+          <div class="scheme-add">
+            <div class="scheme-add-row">
+              <input class="txt" id="schemeName" placeholder="预设名称，如「深夜专注」" maxlength="24">
+              <button class="btn-primary" id="schemeSave">＋ 添加为预设</button>
+            </div>
+            <small>把<strong>当前全部设置</strong>存成一套预设：软件界面 / 系统外观（壁纸、标题栏、Dock、开始菜单、桌面图标）/ 图标美化 / 字体美化 / 磁贴风格。之后点「一键应用」整套切换；内置预设也可以先应用再微调，然后另存成自己的预设。</small>
           </div>
-          <h3>已保存的方案</h3>
+
+          <h3>全部预设</h3>
           <div class="scheme-list" id="schemeList"></div>
           <div class="quick-row" style="margin-top:8px">
-            <button class="ghost-btn" id="schemeImport"><svg class="ic"><use href="#i-import"/></svg>导入方案</button>
-            <button class="ghost-btn" id="schemeExport"><svg class="ic"><use href="#i-export"/></svg>导出当前方案</button>
+            <button class="ghost-btn" id="schemeImport"><svg class="ic"><use href="#i-import"/></svg>导入预设</button>
+            <button class="ghost-btn" id="schemeExport"><svg class="ic"><use href="#i-export"/></svg>导出当前预设</button>
+            <button class="ghost-btn" id="schemeWallRestore"><svg class="ic"><use href="#i-restore"/></svg>恢复原壁纸</button>
           </div>
         </div>
 
         <!-- 17 磁贴包 -->
-        <div class="sec" data-sec="plugin" hidden>
-          <h3>磁贴商店</h3>
-          <p class="muted">桌面端插件以独立进程运行，崩溃不影响桌面本体；上架需签名与权限审查。</p>
-          <div class="quick-row">
-            <button class="ghost-btn" data-open="market">浏览磁贴</button>
-            <button class="ghost-btn" data-open="import">导入磁贴包</button>
-            <button class="ghost-btn" data-toast="插件文档随安装包提供">开发者文档</button>
-          </div>
-
-          <h3>已导入的磁贴 <span class="h3-tag" id="plugCount">0 个导入</span></h3>
-          <p class="muted">磁贴包是声明式清单（标题、图标、颜色、入口），不含脚本，导入后由内置渲染器统一绘制。每个包都能单独停用、改尺寸、决定要不要放到 Windows 桌面，也能逐条关掉不想用的入口。</p>
-          <div class="plugin-list" id="plugCustom"></div>
-          <div class="quick-row" style="margin-top:8px">
-            <button class="ghost-btn" data-open="import"><svg class="ic"><use href="#i-import"/></svg>导入磁贴包</button>
-            <button class="ghost-btn" id="plugTemplate">下载模板</button>
-            <button class="ghost-btn" data-toast="规范见 docs/TILE-IMPORT.md">查看规范</button>
-          </div>
-        </div>
-
-        <!-- 18 关于 -->
+        <!-- 17 关于 -->
         <div class="sec" data-sec="about" hidden>
           <div class="about-hero">
             <img src="brand/infinitedesk-1024.png" alt="">
             <div>
               <h2>无限桌面 <span>InfiniteDesk</span></h2>
               <p>让 Windows 11 变成你想要的样子。</p>
-              <div class="about-meta"><span>版本 1.0.16</span><span>·</span><span>Windows 11 / 10 64 位</span><span>·</span><span>本地优先</span></div>
+              <div class="about-meta"><span>版本 1.0.22</span><span>·</span><span>Windows 11 / 10 64 位</span><span>·</span><span>本地优先</span></div>
             </div>
           </div>
 
@@ -873,7 +1078,7 @@
               </div>
             </div>
           </div>
-          <p class="fineprint">© 2026 RoutineMiku · 无限桌面 InfiniteDesk 1.0.16 · 本页面所示商标归其各自所有者，仅作兼容性说明。</p>
+          <p class="fineprint">© 2026 RoutineMiku · 无限桌面 InfiniteDesk 1.0.22 · 本页面所示商标归其各自所有者，仅作兼容性说明。</p>
         </div>
 
       </div>
@@ -1038,6 +1243,79 @@
   </div>
 </div>
 
+<!-- 视频播放器（VLC 风格；桌面磁贴/应用入口打开的独立窗口，也作为控制面板内的弹窗） -->
+<div class="modal vid-modal" id="vidwin">
+  <div class="vwin" id="vwin">
+    <header class="vhead">
+      <div class="vhead-l">
+        <span class="vlogo"><svg class="ic"><use href="#i-video"/></svg></span>
+        <div class="vtitle"><b id="vidTitle">视频播放</b><small id="vidSub">还没有打开视频</small></div>
+      </div>
+      <div class="vhead-r">
+        <button class="ghost-btn" id="vidOpen"><svg class="ic"><use href="#i-folder-open"/></svg>打开视频</button>
+        <button class="ghost-btn" id="vidFolder" title="添加本地视频文件夹（递归扫描视频与外挂字幕）"><svg class="ic"><use href="#i-folder-open"/></svg>添加文件夹</button>
+        <button class="vib" id="vidSubPick" title="载入字幕 (.srt / .vtt)"><svg class="ic"><use href="#i-sub"/></svg></button>
+        <button class="vib" id="vidPlToggle" title="播放列表"><svg class="ic"><use href="#i-listview"/></svg></button>
+        <button class="icon-btn" data-vid-close title="关闭"><svg class="ic"><use href="#i-close"/></svg></button>
+      </div>
+    </header>
+    <div class="vmain">
+      <div class="vstage" id="vidStage">
+        <video id="vidEl" playsinline preload="auto"></video>
+        <div class="vsub" id="vidSubText" hidden></div>
+        <div class="vspin" id="vidSpin" hidden><i></i><span>缓冲中…</span></div>
+        <div class="vempty" id="vidEmpty">
+          <span class="ve-ic"><svg class="ic"><use href="#i-video"/></svg></span>
+          <b>把视频拖到这里，或点击打开</b>
+          <small>支持 MP4 / MKV / WebM / MOV 等本机视频 · 全程本地播放</small>
+          <button class="btn-primary" id="vidPick">选择视频文件…</button>
+        </div>
+        <button class="vbigplay" id="vidBigPlay" hidden title="播放 / 暂停"><svg class="ic"><use href="#i-play"/></svg></button>
+        <div class="vtoast" id="vidToast"></div>
+        <div class="vdrop" id="vidDrop"><svg class="ic"><use href="#i-video"/></svg><b>松手即可播放</b><small>可一次拖入多个视频，自动加入播放列表</small></div>
+      </div>
+      <aside class="vpl" id="vidPl">
+        <div class="vpl-head">
+          <b>播放列表</b><span class="vpl-count" id="vidPlCount">0 项</span>
+          <button class="vib" id="vidPlClear" title="清空列表"><svg class="ic"><use href="#i-trash"/></svg></button>
+        </div>
+        <div class="vpl-list" id="vidPlList"></div>
+        <div class="vpl-foot">
+          <button class="ghost-btn" id="vidAdd"><svg class="ic"><use href="#i-plus"/></svg>添加视频…</button>
+          <button class="ghost-btn" id="vidAddFolder"><svg class="ic"><use href="#i-folder-open"/></svg>添加文件夹…</button>
+        </div>
+      </aside>
+    </div>
+    <div class="vctl">
+      <div class="vseek" id="vidSeek" title="点击或拖动跳转">
+        <div class="vseek-track"><div class="vseek-buf" id="vidBuf"></div><div class="vseek-fill" id="vidFill"></div></div>
+        <div class="vseek-knob" id="vidKnob"></div>
+      </div>
+      <div class="vbar">
+        <div class="vbar-l">
+          <button class="vbtn" id="vidPrev" title="上一个 (P)"><svg class="ic"><use href="#i-prev"/></svg></button>
+          <button class="vbtn vbtn-play" id="vidPlay" title="播放 / 暂停 (空格)"><svg class="ic"><use href="#i-play"/></svg></button>
+          <button class="vbtn" id="vidNext" title="下一个 (N)"><svg class="ic"><use href="#i-next"/></svg></button>
+          <button class="vbtn" id="vidStop" title="停止"><svg class="ic"><use href="#i-stop"/></svg></button>
+          <span class="vtime"><b id="vidCur">0:00</b><i>/</i><span id="vidDur">0:00</span></span>
+        </div>
+        <div class="vbar-r">
+          <button class="vbtn vbtn-tagbtn" id="vidLoop" title="循环模式"><svg class="ic"><use href="#i-repeat"/></svg><i class="vbtn-tag" id="vidLoopTag">全部</i></button>
+          <div class="vvol">
+            <button class="vbtn" id="vidMute" title="静音 (M)"><svg class="ic"><use href="#i-vol"/></svg></button>
+            <input type="range" id="vidVol" min="0" max="100" value="100" title="音量">
+          </div>
+          <button class="vbtn vbtn-tagbtn" id="vidRate" title="播放速度"><span class="vbtn-tag" id="vidRateTxt">1.0×</span></button>
+          <button class="vbtn vbtn-tagbtn" id="vidFit" title="画面比例"><span class="vbtn-tag" id="vidFitTxt">适应</span></button>
+          <button class="vbtn" id="vidShot" title="截图保存当前画面"><svg class="ic"><use href="#i-cam"/></svg></button>
+          <button class="vbtn" id="vidSubBtn" title="字幕开关"><svg class="ic"><use href="#i-sub"/></svg></button>
+          <button class="vbtn" id="vidFull" title="全屏 (F)"><svg class="ic"><use href="#i-full"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="tilepop" id="tilepop"></div>
 <div class="launcher" id="launcher" data-skin="glass">
   <div class="ln-panel">
@@ -1104,17 +1382,31 @@
   </div>
 </div>
 
-<!-- 添加磁贴 -->
+<!-- 磁贴库（含磁贴包管理） -->
 <div class="modal" id="tilelib">
   <div class="tlib">
     <header class="tlib-head">
-      <div class="tlib-ttl"><b>添加磁贴</b><small>点「添加」，磁贴直接放到 Windows 桌面</small></div>
-      <div class="tool-search"><svg class="ic"><use href="#i-search"/></svg><input id="tlibSearch" placeholder="搜索磁贴…"></div>
-      <button class="ghost-btn" id="tlibImport"><svg class="ic"><use href="#i-import"/></svg>导入</button>
-      <button class="icon-btn" data-lib-close><svg class="ic"><use href="#i-close"/></svg></button>
+      <div class="tlib-ttl"><b>磁贴库</b><small>所有磁贴都以真实样式预览 · 点「添加」直接放到 Windows 桌面</small></div>
+      <div class="tool-search tlib-search"><svg class="ic"><use href="#i-search"/></svg><input id="tlibSearch" placeholder="搜索磁贴、应用或磁贴包…"></div>
+      <button class="ghost-btn" id="tlibImport"><svg class="ic"><use href="#i-import"/></svg>导入磁贴包</button>
+      <button class="icon-btn" data-lib-close title="关闭"><svg class="ic"><use href="#i-close"/></svg></button>
     </header>
     <div class="tlib-tabs" id="tlibTabs"></div>
-    <div class="tlib-grid" id="tlibGrid"></div>
+    <div class="tlib-scroll" id="tlibScroll">
+      <div class="tlib-plug" id="tlibPlug" hidden>
+        <div class="tlib-plug-head">
+          <div class="tlib-plug-ttl"><b>已导入的磁贴包</b><small>声明式清单，不含脚本。可单独停用、改尺寸、放到桌面、逐条开关入口，也可导出或移除。</small></div>
+          <div class="tlib-plug-acts">
+            <button class="ghost-btn" id="tlibImport2"><svg class="ic"><use href="#i-import"/></svg>导入磁贴包</button>
+            <button class="ghost-btn" id="plugTemplate">下载模板</button>
+            <button class="ghost-btn" id="tlibGoMarket"><svg class="ic"><use href="#i-sparkle"/></svg>磁贴商店</button>
+          </div>
+        </div>
+        <div class="tlib-plug-meta"><span class="h3-tag" id="plugCount">0 个导入</span><span class="tlib-plug-tip">安装后会自动出现在「磁贴包」与「全部」里</span></div>
+        <div class="plugin-list" id="plugCustom"></div>
+      </div>
+      <div class="tlib-grid" id="tlibGrid"></div>
+    </div>
   </div>
 </div>
 
@@ -1161,24 +1453,6 @@
   </div>
 </div>
 
-<!-- 首次进入 -->
-<div class="onboard" id="onboard">
-  <div class="ob-card">
-    <div class="ob-logo"><img class="ob-mark" src="brand/infinitedesk-icon.svg" alt="InfiniteDesk" draggable="false"></div>
-    <h1>无限桌面</h1>
-    <p>把磁贴铺到桌面上，像桌面图标一样随手拖动、缩放、右键。随时可在磁贴菜单里「放到桌面」或「加入小组件」。</p>
-    <div class="ob-modes">
-      <button class="ob-mode" data-mode="desktop">
-        <span class="ob-prev ob-prev-desktop"><i></i><i></i><i></i><i></i></span>
-        <b>磁贴模式</b>
-        <small>磁贴直接铺在桌面上，随手拖动、缩放、自动对齐</small>
-        <em>自由布局 · 拖拽缩放 · 右键菜单</em>
-      </button>
-    </div>
-    <div class="ob-foot">点「磁贴模式」即可开始</div>
-  </div>
-</div>
-
 <div class="ctxmenu" id="ctxmenu"></div>
 
 <!-- 核心 -->
@@ -1197,6 +1471,9 @@
 <script src="js/features/filetiles.js"></script>
 <script src="js/features/filemgr.js"></script>
 <script src="js/features/archive.js"></script>
+<script src="js/features/video.js"></script>
+<script src="js/features/vpn.js"></script>
+<script src="js/features/apps.js"></script>
 <script src="js/features/moon.js"></script>
 <script src="js/features/toolbox.js"></script>
 <script src="js/features/weather.js"></script>
@@ -1222,9 +1499,11 @@
 <script src="tiles/hub/tile.js"></script>
 <script src="tiles/toolbox/tile.js"></script>
 <script src="tiles/custom/tile.js"></script>
+<script src="tiles/video/tile.js"></script>
+<script src="tiles/vpn/tile.js"></script>
 <!-- 启动 -->
 <script src="js/core/surface.js"></script>
-<script src="js/core/widget.js"></script>
+<script src="js/core/widget-feed.js"></script>
 <script src="js/core/app.js"></script>
 </body>
 </html>

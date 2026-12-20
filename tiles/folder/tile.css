@@ -3,7 +3,8 @@
    ============================================================ */
 
 /* --- 文件夹磁贴 --- */
-.t-folder{ display:flex; align-items:center; gap:12px; padding:12px 14px; }
+/* v1.0.21：内边距统一走 --tile-pad */
+.t-folder{ display:flex; align-items:center; gap:12px; padding: var(--tile-pad); }
 .tf-icon{
   width:44px; height:44px; border-radius:13px; flex:none; display:grid; place-items:center;
   background: linear-gradient(150deg,#7C9CFF,#5B7BF0); color:#fff;
@@ -11,8 +12,8 @@
 }
 .tf-icon .ic{ width:22px; height:22px; stroke-width:1.5; }
 .tf-meta{ min-width:0; }
-.tf-name{ font-size:13px; font-weight:650; }
-.tf-sub{ font-size:11px; color:var(--ink-3); margin-top:1px; }
+.tf-name{ font-size: var(--tile-title-size); font-weight: var(--tile-title-weight); }
+.tf-sub{ font-size: var(--tile-sub-size); font-weight: var(--tile-sub-weight); color: var(--tile-sub-color); margin-top:1px; }
 .tf-pile{ display:flex; margin-left:auto; }
 .tf-pile span{
   width:16px; height:22px; border-radius:4px; margin-left:-5px;
@@ -37,12 +38,13 @@
    ============================================================ */
 .t-folder{ flex-wrap:wrap; }
 .t-folder.v-list, .t-folder.v-grid{ flex-direction:column; align-items:stretch; gap:7px; }
-.tf-top{ display:flex; align-items:center; gap:12px; min-width:0; width:100%; }
+/* v1.0.21：右上角给「磁贴设置点」留位，右上角那叠文件不再被小圆点压住 */
+.tf-top{ display:flex; align-items:center; gap:12px; min-width:0; width:100%; padding-right: var(--tile-dot-reserve); }
 .tf-top .tf-meta{ flex:1; min-width:0; }
 .tf-top .tf-pile{ margin-left:auto; flex:none; }
 .t-folder.v-list .tf-icon, .t-folder.v-grid .tf-icon{ width:34px; height:34px; border-radius:10px; }
 .t-folder.v-list .tf-icon .ic, .t-folder.v-grid .tf-icon .ic{ width:17px; height:17px; }
-.t-folder.v-list .tf-name, .t-folder.v-grid .tf-name{ font-size:12px; }
+.t-folder.v-list .tf-name, .t-folder.v-grid .tf-name{ font-size: calc(var(--tile-title-size) - .5px); }
 .fl-row small{ color:var(--ink-3); font-size:9px; flex:none; }
 /* 演示数据角标：初始那几条只有名字没有内容，标出来免得以为能下载 */
 .demo-tag{

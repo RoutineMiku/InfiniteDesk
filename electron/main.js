@@ -3,7 +3,7 @@
    ============================================================ */
 'use strict';
 
-const { app, BrowserWindow, ipcMain, shell, screen, nativeTheme, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, screen, nativeTheme, Tray, Menu, nativeImage, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = require('fs/promises');
@@ -11,6 +11,9 @@ const os = require('os');
 const { execFile, execFileSync, spawn } = require('child_process');
 
 const APP_NAME = 'InfiniteDesk';
+
+/* Windows 11 小组件板：主进程侧的数据通道（写共享 JSON + 监听提供程序的管道） */
+const widgetBridge = require('./widget-bridge');
 
 /* 视频壁纸要沉到桌面图标层下方：Chromium 的原生窗口遮挡检测会把这种窗口
    判成「完全被遮住」然后停止绘制（表现为桌面上只剩静态壁纸）。壁纸层必须
@@ -275,9 +278,12 @@ function createSurface() {
   });
 
   /* 磁贴层窗口被意外激活（点击/弹层抢焦点）时会被顶到最前，
-     像浮窗盖住其它应用——焦点事件后马上把 Z 序压回桌面正上方。 */
+     像浮窗盖住其它应用——焦点事件后马上失焦并把 Z 序压回桌面正上方。
+     之前只排了 500ms 后的重挂，窗口在那之前仍是激活态：点击磁贴弹出的
+     toast 提示就跟着这层透明窗口浮在了别的应用上面。现在先 blur，
+     再尽快重挂，提示始终留在桌面层。 */
   let repinTimer = null;
-  const scheduleRepin = () => {
+  const scheduleRepin = (delay = 500) => {
     clearTimeout(repinTimer);
     repinTimer = setTimeout(() => {
       if (!surf || surf.isDestroyed() || !surfPinned) return;
@@ -285,7 +291,11 @@ function createSurface() {
       if (h === '0') return;
       surfHwnd = h;
       runPS('desktop.ps1', ['-Action', 'pin', '-Hwnd', h], 20000).catch(() => {});
-    }, 500);
+    }, delay);
+  };
+  const releaseFocus = () => {
+    try { if (surf && !surf.isDestroyed() && surf.isFocused()) surf.blur(); } catch (e) { /* 忽略 */ }
+    scheduleRepin(60);
   };
   /* Win+D /「显示桌面」按钮会把磁贴层最小化或隐藏：
      minimize 事件立即还原（0.08s），desktop.ps1 watch 300ms 再兜底。 */
@@ -297,9 +307,9 @@ function createSurface() {
       scheduleRepin();
     }, 80);
   });
-  surf.on('focus', scheduleRepin);
-  surf.on('show', scheduleRepin);
-  surf.on('restore', scheduleRepin);
+  surf.on('focus', releaseFocus);
+  surf.on('show', () => scheduleRepin(500));
+  surf.on('restore', () => scheduleRepin(500));
 
   surf.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);
@@ -329,225 +339,6 @@ function createSurface() {
   }
 
   return surf;
-}
-
-/* ============================================================
-   小组件宿主窗口（磁贴的第二种归属）
-   ------------------------------------------------------------
-   磁贴除了「放到 Windows 桌面」，还可以「加入小组件」：挂到任务栏
-   最左侧那个小组件按钮的正上方。鼠标压到按钮上弹出，移开就收起 ——
-   和系统自己的小组件面板一个手感，但里面放的是用户自己的磁贴。
-
-   按钮位置不写死：taskbar.ps1 -Action widgetrect 用 UI Automation
-   认「小组件 / Widgets / 天气」这个名字，认不到就退到最左侧控件
-   （最左侧是开始按钮时不认，否则碰一下开始菜单就弹我们的面板）。
-   ============================================================ */
-let widget = null;
-let widgetDesired = false;
-let widgetTimer = null;
-let widgetRect = null;
-let widgetRectAt = 0;
-let widgetShownAt = 0;
-let widgetOver = false;
-let widgetRefreshing = false;
-/* 渲染进程量出来的内容高度：面板不留大片空白 */
-let widgetContentH = 0;
-const WIDGET_W = 440;
-const WIDGET_H = 520;
-
-function widgetState() {
-  return {
-    on: !!(widget && !widget.isDestroyed()),
-    visible: !!(widget && !widget.isDestroyed() && widget.isVisible()),
-    rect: widgetRect || null
-  };
-}
-
-function pushWidgetState() {
-  const st = widgetState();
-  for (const w of [win, widget]) {
-    if (w && !w.isDestroyed()) { try { w.webContents.send('widget:state', st); } catch (e) { /* 忽略 */ } }
-  }
-}
-
-async function refreshWidgetRect(force = false) {
-  const now = Date.now();
-  if (!force && widgetRect && now - widgetRectAt < 60000) return widgetRect;
-  const r = await runPS('taskbar.ps1', ['-Action', 'widgetrect'], 15000);
-  if (r && r.ok && r.w > 0) { widgetRect = r; widgetRectAt = now; }
-  return widgetRect;
-}
-
-/* 面板贴在小组件按钮正上方（任务栏在顶部时改贴下方），不越出工作区 */
-function placeWidget() {
-  if (!widget || widget.isDestroyed() || !widgetRect) return;
-  const r = widgetRect;
-  let wa;
-  try { wa = screen.getDisplayMatching({ x: r.x, y: r.y, width: r.w, height: r.h }).workArea; }
-  catch (e) { wa = screen.getPrimaryDisplay().workArea; }
-  const topBar = (r.y - wa.y) < 80;
-  const room = topBar ? (wa.y + wa.height - r.y - r.h - 20) : (r.y - wa.y - 16);
-  const w = Math.min(WIDGET_W, Math.max(300, wa.width - 24));
-  /* 有内容就贴内容高（+ 面板内边距与外边距），没有内容用默认高；都不超过可用空间 */
-  const want = widgetContentH > 0 ? Math.round(widgetContentH + 16 + 26) : WIDGET_H;
-  const h = Math.min(Math.max(180, Math.min(want, WIDGET_H)), Math.max(220, room));
-  const x = Math.max(wa.x + 8, Math.min(r.x, wa.x + wa.width - w - 8));
-  const y = topBar ? (r.y + r.h + 8) : (r.y - h - 8);
-  try { widget.setBounds({ x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) }); }
-  catch (e) { /* 忽略 */ }
-}
-
-function createWidget() {
-  if (widget && !widget.isDestroyed()) return widget;
-  const b = screen.getPrimaryDisplay().workArea;
-  widget = new BrowserWindow({
-    x: b.x + 8, y: b.y + 8, width: WIDGET_W, height: WIDGET_H,
-    transparent: true,
-    frame: false,
-    hasShadow: false,
-    resizable: false,
-    movable: false,
-    minimizable: false,
-    maximizable: false,
-    fullscreenable: false,
-    skipTaskbar: true,
-    show: false,
-    alwaysOnTop: true,
-    backgroundColor: '#00000000',
-    title: 'InfiniteDesk 小组件',
-    icon: path.join(__dirname, '..', 'brand', 'infinitedesk-256.png'),
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      spellcheck: false,
-      backgroundThrottling: false
-    }
-  });
-  widget.setMenuBarVisibility(false);
-  try { widget.setAlwaysOnTop(true, 'screen-saver'); } catch (e) { /* 老系统忽略 */ }
-  widget.loadFile(INDEX_HTML(), { search: 'widget=1' });
-  widget.on('closed', () => { widget = null; pushWidgetState(); });
-  widget.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
-    return { action: 'deny' };
-  });
-
-  /* 调试：--widgetseed 把前两颗磁贴在内存里标成 widget（不写盘），
-     用来实测「压到小组件按钮 → 面板带着磁贴弹出」这条链路。 */
-  if (process.argv.includes('--widgetseed')) {
-    widget.webContents.once('did-finish-load', () => {
-      setTimeout(() => {
-        widget.webContents.executeJavaScript(`(() => {
-          const S = window.Store;
-          if (!S || !S.state || !Array.isArray(S.state.tiles)) return 0;
-          S.state.tiles.slice(0, 2).forEach(t => { t.widget = true; });
-          if (window.Tiles) window.Tiles.mountAll();
-          const h = document.querySelector('.widget-empty-hint');
-          if (h) h.remove();
-          return document.querySelectorAll('#tiles .tile').length;
-        })()`, true).then(n => console.log('WIDGET-SEED ' + n)).catch(() => {});
-      }, 1200);
-    });
-  }
-
-  /* 截图校验：--widgetshot=<png>（同时把前两颗磁贴临时标成 widget，验证面板真的画得出来） */
-  const wshot = process.argv.find(a => a.startsWith('--widgetshot='));
-  if (wshot) {
-    const delay = Number((process.argv.find(a => a.startsWith('--shotdelay=')) || '').slice(12)) || 3200;
-    widget.webContents.once('did-finish-load', () => {
-      setTimeout(async () => {
-        try {
-          const st = await widget.webContents.executeJavaScript(`(() => {
-            const S = window.Store;
-            if (S && S.state && Array.isArray(S.state.tiles)) {
-              /* 只在内存里标，不写盘：调试通道不能动用户真实存档 */
-              S.state.tiles.slice(0, 2).forEach(t => { t.widget = true; });
-              if (window.Tiles) window.Tiles.mountAll();
-            }
-            const w = document.querySelector('.widget-empty-hint');
-            if (w) w.remove();
-            const r = document.querySelector('#desktop');
-            return {
-              tiles: document.querySelectorAll('#tiles .tile').length,
-              html: document.documentElement.className,
-              body: document.body.className,
-              desk: r ? { w: r.offsetWidth, h: r.offsetHeight, disp: getComputedStyle(r).display } : null,
-              grid: (() => { const g = document.querySelector('#tiles'); return g ? getComputedStyle(g).display : null; })()
-            };
-          })()`, true);
-          console.log('WIDGET-STATE ' + JSON.stringify(st));
-          /* 等渲染进程把内容高度报上来（widget:size）再定位 */
-          await new Promise(r => setTimeout(r, 500));
-          placeWidget();
-          try { widget.showInactive(); } catch (e) { /* 忽略 */ }
-          await new Promise(r => setTimeout(r, 900));
-          const img = await widget.webContents.capturePage();
-          fs.writeFileSync(wshot.slice(13), img.toPNG());
-          console.log('WIDGET-BOUNDS ' + JSON.stringify(widget.getBounds()));
-        } catch (e) { console.log('WIDGET-SHOT-ERR ' + e); }
-        quitting = true;
-        app.quit();
-      }, delay);
-    });
-  }
-
-  return widget;
-}
-
-/* 光标轮询：压到小组件按钮 / 面板里就弹出，都离开 0.45s 后收起 */
-function widgetTick() {
-  if (!widget || widget.isDestroyed()) { stopWidgetWatch(); return; }
-  let p;
-  try { p = screen.getCursorScreenPoint(); } catch (e) { return; }
-  /* 任务栏位置 / 布局会变（换分辨率、任务栏拖到别的边、关了小组件按钮），
-     每分钟重新认一次按钮矩形；认完立刻按新位置贴一次面板。 */
-  if (Date.now() - widgetRectAt > 60000 && !widgetRefreshing) {
-    widgetRefreshing = true;
-    refreshWidgetRect(false)
-      .then(() => { placeWidget(); pushWidgetState(); })
-      .catch(() => {})
-      .then(() => { widgetRefreshing = false; });
-  }
-  let over = false;
-  const r = widgetRect;
-  if (r && r.w > 0) {
-    if (p.x >= r.x - 6 && p.x <= r.x + r.w + 6 && p.y >= r.y - 4 && p.y <= r.y + r.h + 4) over = true;
-  }
-  if (!over && widget.isVisible()) {
-    const b = widget.getBounds();
-    if (p.x >= b.x - 4 && p.x <= b.x + b.width + 4 && p.y >= b.y - 4 && p.y <= b.y + b.height + 4) over = true;
-  }
-  if (over || widgetOver) {
-    if (!widget.isVisible()) {
-      placeWidget();
-      try { widget.showInactive(); } catch (e) { /* 忽略 */ }
-      widgetShownAt = Date.now();
-      pushWidgetState();
-    }
-  } else if (widget.isVisible() && Date.now() - widgetShownAt > 450) {
-    try { widget.hide(); } catch (e) { /* 忽略 */ }
-    pushWidgetState();
-  }
-}
-
-function startWidgetWatch() {
-  if (widgetTimer) return;
-  widgetTimer = setInterval(widgetTick, 180);
-}
-
-function stopWidgetWatch() {
-  if (!widgetTimer) return;
-  clearInterval(widgetTimer);
-  widgetTimer = null;
-}
-
-function destroyWidget() {
-  stopWidgetWatch();
-  widgetOver = false;
-  if (widget && !widget.isDestroyed()) { try { widget.destroy(); } catch (e) { /* 已销毁 */ } }
-  widget = null;
 }
 
 /* ---------- 独立壁纸窗口（Wallpaper Engine 方式） ----------
@@ -718,6 +509,12 @@ async function setSurface(on) {
 }
 
 function showPanel(panel) {
+  /* 独立功能窗格（视频播放 / 文件管理器 / 解压缩 / 工具箱 / 垃圾箱）：
+     桌面磁贴、桌面图标、托盘快捷入口都直接开自己的窗格，不再拉起整个控制面板 */
+  if (panel && POPUP_TYPES[panel]) {
+    createPopup({ type: panel });
+    return;
+  }
   if (!win || win.isDestroyed()) createWindow();
   if (!win) return;
   if (win.isMinimized()) win.restore();
@@ -924,7 +721,10 @@ const POPUP_TYPES = {
   fm: [1080, 680, '文件管理器'],
   archive: [720, 600, '解压缩'],
   tools: [780, 620, '实用工具箱'],
-  trash: [760, 580, '垃圾箱']
+  trash: [760, 580, '垃圾箱'],
+  video: [1200, 760, '视频播放'],
+  /* v1.0.21：网络 VPN 独立窗格 */
+  vpn: [1000, 720, '网络 VPN']
 };
 
 function popupOptsFromArgv(argv) {
@@ -936,9 +736,22 @@ function popupOptsFromArgv(argv) {
   return type ? { type, path: get('path'), tool: get('tool') } : null;
 }
 
+const POPUP_WINS = new Map();
+
 function createPopup(opts = {}) {
   const type = POPUP_TYPES[opts.type] ? opts.type : 'fm';
   const [w, h, title] = POPUP_TYPES[type];
+  /* 同一种功能窗格只留一个：再次点桌面磁贴 / 桌面图标时把已有窗口叫到前面，
+     不再叠出第二个视频窗口（两个播放器抢同一份播放状态） */
+  const old = POPUP_WINS.get(type);
+  if (old && !old.isDestroyed()) {
+    try {
+      if (old.isMinimized()) old.restore();
+      old.show();
+      old.focus();
+    } catch (e) { /* 忽略 */ }
+    return old;
+  }
   const pw = new BrowserWindow({
     width: w,
     height: h,
@@ -946,7 +759,7 @@ function createPopup(opts = {}) {
     minHeight: 380,
     show: false,
     autoHideMenuBar: true,
-    backgroundColor: '#141026',
+    backgroundColor: type === 'video' ? '#0B0918' : (type === 'vpn' ? '#F3F4FF' : '#141026'),
     title: title + ' · InfiniteDesk',
     icon: path.join(__dirname, '..', 'brand', 'infinitedesk-256.png'),
     webPreferences: {
@@ -969,6 +782,8 @@ function createPopup(opts = {}) {
   if (opts.tool) q.set('tool', String(opts.tool));
   pw.loadFile(INDEX_HTML(), { search: q.toString() });
   pw.once('ready-to-show', () => pw.show());
+  POPUP_WINS.set(type, pw);
+  pw.on('closed', () => { if (POPUP_WINS.get(type) === pw) POPUP_WINS.delete(type); });
 
   /* 截图校验：--popupshot=<png>（抓 popup 渲染进程内容） */
   const pshot = process.argv.find(a => a.startsWith('--popupshot='));
@@ -1037,6 +852,10 @@ if (!app.requestSingleInstanceLock()) {
     app.setAppUserModelId('com.routinemiku.infinitedesk');
     nativeTheme.themeSource = 'light';
     surfCfg = loadSurfCfg();
+    /* Windows 小组件板的数据通道：写共享 JSON + 监听提供程序的管道。
+       提供程序进程由小组件板自己启动，这里只负责喂数据。 */
+    widgetBridge.start();
+    widgetBridge.onOpenPanel = (name) => { showPanel(name); };
     /* --surface=1 / --surface=0 只影响本次启动，方便调试 */
     const force = process.argv.find(a => /^--surface=[01]$/.test(a));
     if (force) surfCfg.on = force.endsWith('=1');
@@ -1064,14 +883,7 @@ if (!app.requestSingleInstanceLock()) {
           setTimeout(() => { quitting = true; app.quit(); }, Math.max(2000, Number(fq.slice(24)) || 9000));
         }
       }
-      /* --widget=1：本次启动强制开小组件宿主（调试 / 截图用） */
-      if (process.argv.some(a => a === '--widget=1' || a === '--widgetseed' || a.startsWith('--widgetshot='))) {
-        setTimeout(() => {
-          createWidget();
-          startWidgetWatch();
-          refreshWidgetRect(true).then(() => { placeWidget(); pushWidgetState(); }).catch(() => {});
-        }, 700);
-      }
+
     }
 
     /* --nativetest：无界面跑一遍系统桥接（CI / 打包后验证用） */
@@ -1116,6 +928,36 @@ if (!app.requestSingleInstanceLock()) {
             .catch(e => console.log('DIAG-FAIL ' + e));
         } catch (e) { console.log('DIAG-LOAD-FAIL ' + e); quitting = true; app.quit(); }
       }, 2400);
+    }
+
+    /* --vpn-probe：在真实主进程里跑 VPN 端到端探针（tools/run-vpn-probe.js）。
+       必须跑在主进程里 —— 所有 VPN IPC 都是这里注册的，
+       单独开一个 BrowserWindow 加载 index.html 拿不到任何 handler。 */
+    if (process.argv.includes('--vpn-probe')) {
+      setTimeout(() => {
+        try {
+          require('../tools/run-vpn-probe.js');
+        } catch (e) {
+          console.log('VPNPROBE-FAIL ' + (e && e.stack || e));
+          quitting = true;
+          app.quit();
+        }
+      }, 2600);
+    }
+
+    /* --vpncored-probe：真实启动随包内置的 mihomo 内核并与它的
+       external-controller 做真实 HTTP 往返（tools/run-vpncored-probe.js）。
+       同样必须跑在主进程里 —— VPN 的 IPC 都注册在这儿。 */
+    if (process.argv.includes('--vpncored-probe')) {
+      setTimeout(() => {
+        try {
+          require('../tools/run-vpncored-probe.js');
+        } catch (e) {
+          console.log('COREPROBE-FAIL ' + (e && e.stack || e));
+          quitting = true;
+          app.quit();
+        }
+      }, 2600);
     }
 
     /* --uitest：无界面把设置开关 / 搜索 / 深链真实点一遍（回归用） */
@@ -1262,7 +1104,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => {
     /* 桌面层 / 小组件窗口还在就不退出，控制面板关掉只是收起来 */
     if (surfCfg.on && surf && !surf.isDestroyed()) return;
-    if (widget && !widget.isDestroyed()) return;
+
     app.quit();
   });
 
@@ -1275,7 +1117,7 @@ app.on('will-quit', () => {
      控制端早已被强杀、tap.dll 驻留 explorer、画刷保持置空 —— 不触发还原，
      任务栏就一直透明到 explorer 下次重启（开机 / 手动重启）。 */
   stopClearWatcher(false);
-  destroyWidget();
+    widgetBridge.stop();
     if (focusHidden) setTaskbarHidden(false);
     if (tray) { try { tray.destroy(); } catch (e) { /* 忽略 */ } tray = null; }
   });
@@ -1358,53 +1200,48 @@ ipcMain.handle('surface:diag', async () => {
 
 /* 桌面层里的磁贴要打开设置/市场/文件管理器时，把控制面板叫出来 */
 ipcMain.handle('surface:openPanel', (_e, name) => {
-  const allowed = ['settings', 'market', 'library', 'workspace', 'files', 'fm', 'search', 'tools', 'import', 'about', 'trash', 'archive'];
+  const allowed = ['settings', 'market', 'library', 'workspace', 'files', 'fm', 'search', 'tools', 'import', 'about', 'trash', 'archive', 'video'];
   if (typeof name !== 'string') return false;
   const panel = allowed.includes(name) ? name : 'settings';
   showPanel(panel);
   return true;
 });
 
-/* ---------- 小组件宿主：有没有「加入小组件」的磁贴就开 / 关 ---------- */
-ipcMain.handle('widget:state', () => widgetState());
+/* ---------- Windows 11 小组件板 ----------
+   提供程序是独立进程（native/widget-provider），主进程只负责：
+     · 把磁贴快照写成共享 JSON，提供程序读
+     · 接收提供程序通过具名管道发来的指令（比如「打开控制面板」）
+   提供程序本身的安装与注册由 MSIX 清单完成，不在运行时做。 */
 
-ipcMain.handle('widget:auto', (_e, has) => {
-  /* 调试 / 截图通道：控制面板的自动开关不参与，别把强制开的面板拆掉 */
-  if (process.argv.some(a => a === '--widget=1' || a === '--widgetseed' || a.startsWith('--widgetshot='))) {
-    widgetDesired = true;
-    return widgetState();
-  }
-  widgetDesired = has === true;
-  if (widgetDesired) {
-    createWidget();
-    startWidgetWatch();
-    refreshWidgetRect(false).then(() => { placeWidget(); pushWidgetState(); }).catch(() => {});
-  } else {
-    destroyWidget();
-  }
-  pushWidgetState();
-  return widgetState();
+ipcMain.handle('widgetBoard:status', () => widgetBridge.status());
+
+/* 开启数据通道并声明要发布哪些小组件 */
+ipcMain.handle('widgetBoard:start', (_e, list) => {
+  widgetBridge.setEnabled(list);
+  widgetBridge.start();
+  return widgetBridge.status();
 });
 
-/* 渲染进程报告鼠标在面板里（面板内的浮层 / 拖拽期间保持不收起） */
-ipcMain.handle('widget:over', (_e, over) => { widgetOver = over === true; return true; });
+ipcMain.handle('widgetBoard:stop', () => {
+  widgetBridge.stop();
+  return widgetBridge.status();
+});
 
-/* 渲染进程量出面板内容高度：面板按内容收缩，不留大片空白 */
-ipcMain.handle('widget:size', (_e, h) => {
-  const n = Math.round(Number(h) || 0);
-  if (!Number.isFinite(n) || n <= 0) return false;
-  if (Math.abs(n - widgetContentH) < 4) return true;
-  widgetContentH = n;
-  if (widget && !widget.isDestroyed() && widget.isVisible()) placeWidget();
+/* 渲染进程推来磁贴快照 → 主进程写进共享 JSON */
+ipcMain.handle('widgetBoard:data', (_e, snap) => {
+  widgetBridge.setSnapshot(snap);
   return true;
 });
 
-/* 面板里的磁贴要打开设置 / 市场 / 文件管理器：和桌面层走同一条路 */
-ipcMain.handle('widget:openPanel', (_e, name) => {
-  const allowed = ['settings', 'market', 'library', 'workspace', 'files', 'fm', 'search', 'tools', 'import', 'about', 'trash', 'archive'];
-  if (typeof name !== 'string') return false;
-  showPanel(allowed.includes(name) ? name : 'settings');
-  return true;
+/* 打开 Windows 小组件板（shell 协议） */
+ipcMain.handle('widgetBoard:openBoard', () => {
+  try {
+    execFile('explorer.exe', ['shell:::{05d7b0f4-2121-4eff-bf6b-ed3f69b894d9}'],
+      { windowsHide: true }, () => { });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String(e && e.message || e) };
+  }
 });
 
 /* ---------- 开机自启：登录后自动启动（最小化到托盘，磁贴层自动恢复） ---------- */
@@ -1799,7 +1636,7 @@ ipcMain.handle('native:shell', async (_e, opts = {}) => {
   }
   if (action === 'batch') {
     const pairs = String(opts.values || '');
-    if (!/^[A-Za-z0-9=;]{1,300}$/.test(pairs)) return { ok: false, error: 'bad-values' };
+    if (!/^[A-Za-z0-9_=;]{1,400}$/.test(pairs)) return { ok: false, error: 'bad-values' };
     /* 逐项过滤而不是整批一票否决：以前一个不认识的键会让整组任务栏布局
        全部写不进去，而界面照样点亮，用户完全看不出没生效。 */
     const kept = [];
@@ -1837,10 +1674,204 @@ ipcMain.handle('native:shell', async (_e, opts = {}) => {
     if (!['large', 'medium', 'small'].includes(opts.iconSize)) return { ok: false, error: 'bad-iconsize' };
     return runPS('shell.ps1', ['-Action', 'deskicons', '-IconSize', opts.iconSize], 10000);
   }
-  if (['get', 'reset', 'transparency', 'transparencyoff', 'restart'].includes(action)) {
-    return runPS('shell.ps1', ['-Action', action], action === 'restart' ? 8000 : 12000);
+  if (action === 'deskstyle') {
+    /* v1.0.20：桌面图标整套样式（size=medium;spacing=wide;arrange=0;ext=1;icons=0） */
+    const vals = String(opts.values || '');
+    if (!/^[a-z=;0-9]{1,200}$/.test(vals)) return { ok: false, error: 'bad-values' };
+    return runPS('shell.ps1', ['-Action', 'deskstyle', '-Values', vals], 12000);
+  }
+  if (['get', 'reset', 'transparency', 'transparencyoff', 'restart', 'wallrestore', 'deskstylerestore'].includes(action)) {
+    return runPS('shell.ps1', ['-Action', action], action === 'restart' ? 20000 : 12000);
+  }
+  if (action === 'colorprev') {
+    return runPS('shell.ps1', ['-Action', 'colorprev', '-Value', opts.on ? '1' : '0'], 12000);
+  }
+  if (action === 'dwm') {
+    const args = ['-Action', 'dwm'];
+    if (opts.mode === 'light' || opts.mode === 'dark') args.push('-Mode', opts.mode);
+    if (/^#[0-9a-fA-F]{6}$/.test(String(opts.caption || ''))) args.push('-Caption', String(opts.caption));
+    return runPS('shell.ps1', args, 20000);
+  }
+  if (action === 'wallpaper') {
+    const p = String(opts.path || '');
+    if (!p || p.length > 1024 || p.indexOf('\0') >= 0 || !fs.existsSync(p)) return { ok: false, error: 'wallpaper-missing' };
+    return runPS('shell.ps1', ['-Action', 'wallpaper', '-Path', p], 15000);
   }
   return { ok: false, error: 'bad-action' };
+});
+
+/* ---------- 美化方案壁纸：把随包壁纸设为 Windows 桌面背景（原壁纸自动备份，可还原） ---------- */
+const SCHEME_WALLS = {
+  mac: 'wall-mac.jpg',
+  win: 'wall-win.jpg',
+  neon: 'wall-neon.jpg',
+  macos: 'wall-macos.jpg',
+  /* v1.0.21：仿 macOS 四套 Dock 形态（Atrium / MacDock / Lume / Nexus）的配套壁纸 */
+  atrium: 'wall-atrium.jpg',
+  macdock: 'wall-macdock.jpg',
+  lume: 'wall-lume.jpg',
+  nexus: 'wall-nexus.jpg'
+};
+ipcMain.handle('system:setWallpaper', async (_e, opts = {}) => {
+  try {
+    if (opts && opts.restore) {
+      return await runPS('shell.ps1', ['-Action', 'wallrestore'], 15000);
+    }
+    const key = String((opts && opts.key) || '');
+    const file = SCHEME_WALLS[key];
+    if (!file) return { ok: false, error: 'bad-wallpaper' };
+    const src = path.join(__dirname, '..', 'assets', 'schemes', file);
+    if (!fs.existsSync(src)) return { ok: false, error: 'wallpaper-file-missing' };
+    /* 复制到用户数据目录再设置：安装目录（尤其 MSIX 的 WindowsApps）可能只读 */
+    const dir = path.join(app.getPath('userData'), 'wallpapers');
+    try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { /* 已存在 */ }
+    const dest = path.join(dir, file);
+    try { fs.copyFileSync(src, dest); } catch (e) { return { ok: false, error: 'copy-failed' }; }
+    const r = await runPS('shell.ps1', ['-Action', 'wallpaper', '-Path', dest], 15000);
+    return r;
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+});
+
+/* ---------- v1.0.21 图标美化 / 字体美化（HKCU + 桌面快捷方式） ---------- */
+const ICON_SHAPES = ['rounded', 'squircle', 'circle', 'square'];
+const ICON_PLATES = ['auto', 'light', 'dark', 'accent', 'glass', 'none'];
+const ICON_FITS = ['small', 'standard', 'large'];
+const FONT_SIZES = ['small', 'standard', 'large', 'xlarge'];
+const FONT_SMOOTHS = ['cleartype', 'grayscale', 'off'];
+ipcMain.handle('native:icons', async (_e, opts = {}) => {
+  try {
+    const action = String((opts && opts.action) || 'state');
+    if (action === 'state') return await runPS('icons.ps1', ['-Action', 'state'], 12000);
+    if (action === 'arrow') {
+      return await runPS('icons.ps1', ['-Action', 'arrow', '-Arrow', opts.remove ? 'off' : 'on'], 10000);
+    }
+    if (action === 'redraw') {
+      const shape = ICON_SHAPES.includes(opts.shape) ? opts.shape : 'rounded';
+      const plate = ICON_PLATES.includes(opts.plate) ? opts.plate : 'auto';
+      const fit = ICON_FITS.includes(opts.fit) ? opts.fit : 'standard';
+      const accent = /^#[0-9a-fA-F]{6}$/.test(String(opts.accent || '')) ? String(opts.accent) : '#0A84FF';
+      return await runPS('icons.ps1', ['-Action', 'redraw', '-Shape', shape, '-Plate', plate, '-Fit', fit, '-Accent', accent], 60000);
+    }
+    if (action === 'restore') return await runPS('icons.ps1', ['-Action', 'restore'], 30000);
+    return { ok: false, error: 'bad-action' };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+});
+ipcMain.handle('native:fonts', async (_e, opts = {}) => {
+  try {
+    const action = String((opts && opts.action) || 'state');
+    if (action === 'state') return await runPS('fonts.ps1', ['-Action', 'state'], 10000);
+    if (action === 'list') return await runPS('fonts.ps1', ['-Action', 'list'], 12000);
+    if (action === 'apply') {
+      const fam = String(opts.family || 'system').slice(0, 64);
+      if (fam !== 'system' && !/^[\w\u4e00-\u9fff .\-()+]+$/.test(fam)) return { ok: false, error: 'bad-family' };
+      const size = FONT_SIZES.includes(opts.size) ? opts.size : 'standard';
+      const smooth = FONT_SMOOTHS.includes(opts.smooth) ? opts.smooth : 'cleartype';
+      return await runPS('fonts.ps1', ['-Action', 'apply', '-Family', fam, '-Size', size, '-Smooth', smooth], 20000);
+    }
+    if (action === 'restore') return await runPS('fonts.ps1', ['-Action', 'restore'], 20000);
+    return { ok: false, error: 'bad-action' };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+});
+
+/* ---------- 系统右键菜单（真实 Windows Shell 菜单） ----------
+   常驻一个 PowerShell 宿主进程（native/ctxmenu.ps1 -Serve），首次加载时
+   Add-Type 编译一次 C# 的 IContextMenu 宿主，之后每次右键只发一行 JSON，
+   菜单关闭后回一行结果。这样右键没有「等一秒才弹出来」的编译延迟。 */
+let ctxProc = null;
+let ctxSeq = 0;
+let ctxBuf = '';
+const ctxPending = new Map();
+
+function stopCtxHelper() {
+  const p = ctxProc;
+  ctxProc = null;
+  if (p) { try { p.kill(); } catch (e) { /* 已退出 */ } }
+  for (const [, pend] of ctxPending) {
+    clearTimeout(pend.timer);
+    try { pend.resolve({ ok: false, error: 'helper-stopped' }); } catch (e) { /* 忽略 */ }
+  }
+  ctxPending.clear();
+}
+
+function ensureCtxHelper() {
+  if (ctxProc && !ctxProc.killed && ctxProc.exitCode === null) return ctxProc;
+  if (!PS) return null;
+  const file = path.join(NATIVE_DIR, 'ctxmenu.ps1');
+  if (!fs.existsSync(file)) return null;
+  let p;
+  try {
+    p = spawn(PS, ['-NoProfile', '-NonInteractive', '-Sta', '-ExecutionPolicy', 'Bypass', '-File', file, '-Serve'],
+      { windowsHide: true });
+  } catch (e) { return null; }
+  ctxProc = p;
+  ctxBuf = '';
+  p.stdout.setEncoding('utf8');
+  p.stdout.on('data', chunk => {
+    ctxBuf += chunk;
+    const lines = ctxBuf.split(/\r?\n/);
+    ctxBuf = lines.pop() || '';
+    for (const line of lines) {
+      const t = line.trim();
+      if (!t) continue;
+      let msg = null;
+      try { msg = JSON.parse(t); } catch (e) { continue; }
+      const pend = ctxPending.get(msg.id);
+      if (!pend) continue;
+      ctxPending.delete(msg.id);
+      clearTimeout(pend.timer);
+      pend.resolve(msg);
+    }
+  });
+  p.stderr.on('data', () => { /* 忽略脚本诊断输出 */ });
+  p.on('error', () => { if (ctxProc === p) ctxProc = null; });
+  p.on('exit', () => {
+    if (ctxProc === p) ctxProc = null;
+    for (const [id, pend] of ctxPending) {
+      ctxPending.delete(id);
+      clearTimeout(pend.timer);
+      try { pend.resolve({ ok: false, error: 'helper-exit' }); } catch (e) { /* 忽略 */ }
+    }
+  });
+  return p;
+}
+
+ipcMain.handle('shell:ctxmenu', async (e, opts = {}) => {
+  const target = String(opts.path || '');
+  if (!target || target.length > 4096 || target.includes('\0')) return { ok: false, error: 'bad-path' };
+  try { if (!fs.existsSync(target)) return { ok: false, error: 'not-found' }; }
+  catch (err) { return { ok: false, error: 'bad-path' }; }
+  const helper = ensureCtxHelper();
+  if (!helper || !helper.stdin || !helper.stdin.writable) return { ok: false, error: 'no-helper' };
+  const sender = BrowserWindow.fromWebContents(e.sender);
+  let hwnd = '0';
+  try {
+    const buf = sender && !sender.isDestroyed() ? sender.getNativeWindowHandle() : null;
+    if (buf && buf.length >= 8) hwnd = buf.readBigUInt64LE(0).toString();
+    else if (buf && buf.length >= 4) hwnd = String(buf.readUInt32LE(0));
+  } catch (err) { /* 用前景窗口 */ }
+  const id = ++ctxSeq;
+  return new Promise(resolve => {
+    const timer = setTimeout(() => {
+      ctxPending.delete(id);
+      resolve({ ok: false, error: 'timeout' });
+    }, 10 * 60 * 1000);
+    ctxPending.set(id, { resolve, timer });
+    try {
+      helper.stdin.write(JSON.stringify({
+        id, path: target, background: opts.background === true, hwnd
+      }) + '\n');
+    } catch (err) {
+      ctxPending.delete(id);
+      clearTimeout(timer);
+      resolve({ ok: false, error: 'write-failed' });
+    }
+  });
 });
 
 /* ---------- 用系统默认程序打开路径 / 应用（导入磁贴的条目） ---------- */
@@ -1940,6 +1971,19 @@ ipcMain.handle('native:startmenu', async (_e, opts = {}) => {
 });
 
 app.on('will-quit', stopStartMenuWatcher);
+app.on('will-quit', stopCtxHelper);
+
+/* ---------- v1.0.21 网络 VPN：订阅 / 配置 / 内核 / 系统代理 ----------
+   VPN 后端是一个独立模块（electron/vpn.js），这里只做挂载与退出清理。
+   模块自己持有核心进程、订阅索引与日志缓冲。 */
+const vpnModule = require('./vpn.js');
+const vpnService = vpnModule(ipcMain, {
+  app, dialog, NATIVE_DIR, PS, runPS, absPath,
+  isWin: process.platform === 'win32'
+});
+app.on('will-quit', () => {
+  try { vpnService.stopCore(); } catch (e) { /* 忽略 */ }
+});
 
 /* ---------- 压缩包：读取目录、解压到磁盘、创建压缩包 ---------- */
 const ARCHIVE_FORMATS = ['zip', '7z', 'rar', 'tar', 'gztar'];
@@ -2353,6 +2397,68 @@ ipcMain.handle('fs:list', async (_e, p) => {
   }
 });
 
+/* ---------- v1.0.21 视频文件夹：原生选目录 + 递归嗅探本地视频 ----------
+   之前播放器只能「多选单文件」，加不进整个文件夹；
+   这里给一条完整的路：原生目录对话框选文件夹 → 递归扫描视频文件 → 交给播放器。 */
+const VIDEO_EXT_RE = /\.(mp4|m3u8|mkv|webm|mov|m4v|avi|wmv|flv|ts|ogv|mpg|mpeg|3gp|rmvb|rm|m2ts|vob|divx|f4v|mts|asf|rmp)$/i;
+const SUB_EXT_RE = /\.(srt|vtt|ass|ssa|sub)$/i;
+
+/* 原生「选择文件夹」对话框：Electron 的 dialog 只在主进程可用，
+   渲染进程拿不到 —— 这里开一条 IPC 让播放器能选目录。 */
+ipcMain.handle('fs:pickdir', async (e, opts = {}) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const multi = opts.multi !== false;
+  const r = await dialog.showOpenDialog(win || undefined, {
+    title: '选择视频文件夹',
+    properties: multi ? ['openDirectory', 'multiSelections'] : ['openDirectory'],
+    buttonLabel: '选择文件夹'
+  });
+  if (r.canceled || !r.filePaths || !r.filePaths.length) return { ok: false, canceled: true, paths: [] };
+  return { ok: true, paths: r.filePaths };
+});
+
+/* 递归嗅探一个目录里的视频文件（顺便把同名外挂字幕一起带上）。
+   limit / depth 有上限，防止误选「C:\」把整盘扫一遍。 */
+ipcMain.handle('fs:scanvideos', async (_e, opts = {}) => {
+  const dir = absPath(opts.dir);
+  if (!dir) return { ok: false, error: 'bad-path' };
+  const limit = Math.min(2000, Math.max(1, Number(opts.limit) || 800));
+  const maxDepth = Math.min(6, Math.max(1, Number(opts.depth) || 3));
+  const wantSub = opts.subs !== false;
+  const out = [];
+  let truncated = false;
+  const walk = async (d, depth) => {
+    if (depth > maxDepth || out.length >= limit) { if (out.length >= limit) truncated = true; return; }
+    let ents;
+    try { ents = await fsp.readdir(d, { withFileTypes: true }); }
+    catch (e) { return; }
+    for (const en of ents) {
+      if (out.length >= limit) { truncated = true; return; }
+      const name = en.name;
+      if (name.startsWith('.') || HIDDEN_RE.test(name)) continue;
+      const full = path.join(d, name);
+      if (en.isDirectory()) {
+        if (INDEX_SKIP.has(name)) continue;
+        await walk(full, depth + 1);
+        continue;
+      }
+      let isDir = false, size = 0, mtime = 0;
+      try { const st = await fsp.stat(full); isDir = st.isDirectory(); size = st.size; mtime = st.mtimeMs; }
+      catch (e) { continue; }
+      if (isDir) continue;
+      if (VIDEO_EXT_RE.test(name)) {
+        out.push({ path: full, name, size, mtime, kind: 'video' });
+      } else if (wantSub && SUB_EXT_RE.test(name)) {
+        out.push({ path: full, name, size, mtime, kind: 'sub' });
+      }
+    }
+  };
+  try { await walk(dir, 0); }
+  catch (e) { return { ok: false, error: e.code || 'scan-failed', message: String(e.message || e) }; }
+  out.sort((a, b) => a.path.localeCompare(b.path));
+  return { ok: true, dir, items: out, truncated };
+});
+
 ipcMain.handle('fs:search', async (_e, opts = {}) => {
   const root = absPath(opts.path);
   const raw = String(opts.q || '').trim();
@@ -2737,15 +2843,44 @@ ipcMain.handle('net:ftp', async (_e, opts = {}) => {
    PowerShell 包成 ICO 并在桌面创建快捷方式。 */
 ipcMain.handle('native:deskicon', async (_e, opts = {}) => {
   const name = String(opts.name || '').replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 40);
-  const target = String(opts.target || '').trim();
+  let target = String(opts.target || '').trim();
+  let appArg = String(opts.app || '').trim().slice(0, 200);
   const png = String(opts.png || '');
   if (!name || !png.startsWith('data:image/png;base64,')) return { ok: false, error: 'bad-args' };
+  /* 软件功能入口（视频播放 / 文件管理器 / 工具箱…）：快捷方式指向 InfiniteDesk 本体，
+     参数带 --popup=video 之类，双击直接拉起对应窗格；未打包时补上应用目录参数 */
+  if (appArg && !appArg.startsWith('-')) appArg = '--' + appArg;
+  if (appArg) {
+    target = app.isPackaged ? app.getPath('exe') : process.execPath;
+    if (!app.isPackaged) appArg = '"' + path.join(__dirname, '..') + '" ' + appArg;
+  }
   const tmp = path.join(app.getPath('temp'), 'id-tile-icon-' + Date.now() + '.png');
   try {
     fs.writeFileSync(tmp, Buffer.from(png.slice(22), 'base64'));
-    const r = await runPS('system.ps1', ['-Action', 'deskicon', '-Name', name, '-Target', target, '-Png', tmp], 15000);
+    const args = ['-Action', 'deskicon', '-Name', name, '-Target', target, '-Png', tmp];
+    if (appArg) args.push('-App', appArg);
+    const r = await runPS('system.ps1', args, 15000);
     try { fs.unlinkSync(tmp); } catch (e) { /* 清理失败无碍 */ }
     return r;
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+});
+
+/* ---------- 视频截图保存：Pictures\InfiniteDesk 截图\ ---------- */
+ipcMain.handle('system:snapshot', async (_e, opts = {}) => {
+  try {
+    const png = String(opts.png || '');
+    if (!png.startsWith('data:image/png;base64,')) return { ok: false, error: 'bad-image' };
+    let name = String(opts.name || ('snapshot_' + Date.now() + '.png'))
+      .replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+/, '').trim().slice(0, 120);
+    if (!/\.png$/i.test(name)) name += '.png';
+    if (!name || name === '.png') name = 'snapshot_' + Date.now() + '.png';
+    const dir = path.join(app.getPath('pictures'), 'InfiniteDesk 截图');
+    fs.mkdirSync(dir, { recursive: true });
+    const out = path.join(dir, name);
+    fs.writeFileSync(out, Buffer.from(png.slice(22), 'base64'));
+    return { ok: true, path: out, dir };
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e) };
   }

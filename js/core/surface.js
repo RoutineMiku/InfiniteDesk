@@ -23,7 +23,7 @@
      浮层画得出来，但鼠标一移上去窗口又变回穿透，于是既点不动条目、也点不
      到关闭按钮，看起来就是「加号导入不了、添加页关不掉」。 */
   const HIT_SEL = '.tile, #tilepop, .ctxmenu, #ctxmenu, #launcher, .launcher, .dock, #settings, #market, #fmwin, .surf-empty-hint,'
-    + ' .apppick-ov, .dlg-ov, .dialog-ov, .modal-ov, .toast, .menu, .popmenu, .sheet, .tool-win, .fwin, .ov';
+    + ' #vidwin, .vwin, .rs-tip, .apppick-ov, .dlg-ov, .dialog-ov, .modal-ov, .toast, .menu, .popmenu, .sheet, .tool-win, .fwin, .ov';
 
   /* 浮层识别缓存：mousemove 里不能反复 getComputedStyle */
   const _fixed = new WeakMap();
@@ -167,7 +167,7 @@
           if (r.width > 120 && r.height > 60) return true;
         }
         /* 启动时就存在、靠 .open 显示的浮层（磁贴设置面板 / 右键菜单 / 各类弹窗） */
-        return !!document.querySelector('#tilepop.open, #ctxmenu.open, .modal.open, .dlg-ov.open, .sheet.open');
+        return !!document.querySelector('#tilepop.open, #ctxmenu.open, .modal.open, .dlg-ov.open, .sheet.open, #vidwin.open');
       };
       this._dbgOverlay = overlayOpen;   /* 诊断用：直接问「现在算不算有浮层」 */
       const syncOverlay = () => {
@@ -245,6 +245,8 @@
       wrap(global.TileImport, 'open', 'import');
       wrap(global.Launcher, 'open', 'search');
       wrap(global.Launcher, 'toggle', 'search');
+      /* 视频播放器：桌面层里没有 <video> 元素，打开 = 叫出独立播放窗格 */
+      wrap(global.VideoPlayer, 'open', 'video');
 
       /* 功能型入口：独立窗格 */
       if (global.FileMgr && typeof FileMgr.open === 'function') {
@@ -267,7 +269,7 @@
         const o = e.target.closest('[data-open]');
         if (!o) return;
         const k = o.dataset.open;
-        const popMap = { files: 'fm', pc: 'fm', projects: 'fm', tools: 'tools', trash: 'trash', archive: 'archive' };
+        const popMap = { files: 'fm', pc: 'fm', projects: 'fm', tools: 'tools', trash: 'trash', archive: 'archive', video: 'video' };
         if (popMap[k]) {
           e.preventDefault();
           e.stopPropagation();

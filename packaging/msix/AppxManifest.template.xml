@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  InfiniteDesk MSIX 清单模板。
+  占位符 {{...}} 由 tools/build-msix.js 用 packaging/msix/identity.json 填充。
+
+  上架前必须在 Partner Center「产品管理 › 产品标识」里拿到真实值，并同步到 identity.json：
+    Identity/@Name      = Package/Identity/Name（保留名称后分配）
+    Identity/@Publisher = Package/Identity/Publisher（形如 CN=xxxxxxxx-....，必须逐字一致）
+  商店会在认证通过后用自己的证书重签，这里不需要 CA 签名。
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 com rescap desktop6">
+
+  <Identity Name="{{IDENTITY_NAME}}"
+            Publisher="{{PUBLISHER}}"
+            Version="{{VERSION}}"
+            ProcessorArchitecture="x64" />
+
+  <Properties>
+    <!-- 注意：Package/Properties/DisplayName 必须逐字等于 Partner Center「保留名称」，
+         否则商店报「使用了你未保留的显示名称」。Start 菜单 / 磁贴上的短名走下面 VisualElements 的 APP_DISPLAY_NAME。 -->
+    <DisplayName>{{DISPLAY_NAME}}</DisplayName>
+    <PublisherDisplayName>{{PUBLISHER_DISPLAY_NAME}}</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>{{DESCRIPTION}}</Description>
+    <!--
+      无限桌面的核心功能是修改当前用户的桌面外观（任务栏 / 开始菜单 / 桌面图标 / 右键菜单 / 明暗与强调色），
+      实现方式与 Windows「设置」面板写入的是同一组 HKCU 键值，Explorer 必须能立刻读到。
+      MSIX 默认会把 HKCU 写入重定向到应用私有 hive，那样系统设置不会生效 —— 所以这里只关闭注册表写入虚拟化，
+      并声明 unvirtualizedResources 受限能力（提交时需在 Partner Center 填写用途说明，见 store/README-上架指南.md）。
+      文件 / AppData 写入保持默认的虚拟化：应用数据由系统按包隔离，卸载时自动清干净，也不需要额外权限。
+    -->
+    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="zh-CN" />
+    <Resource Language="en-US" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="infinitedesk.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="{{APP_DISPLAY_NAME}}"
+        Description="{{DESCRIPTION}}"
+        BackgroundColor="{{BACKGROUND_COLOR}}"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile
+          Wide310x150Logo="Assets\Wide310x150Logo.png"
+          Square310x310Logo="Assets\Square310x310Logo.png"
+          ShortName="{{SHORT_NAME}}" />
+      </uap:VisualElements>
+
+      <!--
+        Windows 11 小组件板原生提供程序（native/widget-provider，已编译随包分发在 WidgetProvider\ 下）：
+          ① windows.comServer 把 WidgetProvider.exe 注册成进程外 COM 服务器；
+          ② windows.appExtension (com.microsoft.windows.widgets) 声明 7 个 Adaptive Card 小组件。
+        两处的 GUID 必须一致（FactoryHelper.cs 的 ClassFactoryGuidString）：
+          6B3F8A21-9C4D-4E7A-B5F2-1D8E3C7A4B90
+      -->
+      <Extensions>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="WidgetProvider\WidgetProvider.exe" DisplayName="InfiniteDesk Widget Provider">
+              <com:Class Id="6B3F8A21-9C4D-4E7A-B5F2-1D8E3C7A4B90" DisplayName="InfiniteDesk Widget Provider" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+
+        <uap3:Extension Category="windows.appExtension">
+          <uap3:AppExtension
+            Name="com.microsoft.windows.widgets"
+            DisplayName="无限桌面 小组件"
+            Id="InfiniteDeskWidgetProvider"
+            PublicFolder="Public">
+            <uap3:Properties>
+              <WidgetProvider>
+                <ProviderIcons>
+                  <Icon Path="WidgetProvider\Assets\StoreLogo.png" />
+                </ProviderIcons>
+                <Activation>
+                  <CreateInstance ClassId="6B3F8A21-9C4D-4E7A-B5F2-1D8E3C7A4B90" />
+                </Activation>
+                <Definitions>
+
+                  <Definition Id="clock" DisplayName="时钟天气" Description="实时天气与当前时间"
+                              AllowMultiple="true" IsCustomizable="false">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="WidgetProvider\Assets\StoreLogo.png" /></Icons>
+                      <Screenshots>
+                        <Screenshot Path="WidgetProvider\Assets\ClockWidget.png" DisplayAltText="时钟天气小组件" />
+                      </Screenshots>
+                    </ThemeResources>
+                  </Definition>
+
+                  <Definition Id="sys" DisplayName="系统监控" Description="CPU 与内存占用"
+                              AllowMultiple="true" IsCustomizable="false">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="WidgetProvider\Assets\StoreLogo.png" /></Icons>
+                      <Screenshots>
+                        <Screenshot Path="WidgetProvider\Assets\SysWidget.png" DisplayAltText="系统监控小组件" />
+                      </Screenshots>
+                    </ThemeResources>
+                  </Definition>
+
+                  <Definition Id="calendar" DisplayName="日历" Description="当月月历"
+                              AllowMultiple="true" IsCustomizable="false">
+                    <Capabilities>
+                      <Capability><Size Name="medium" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="WidgetProvider\Assets\StoreLogo.png" /></Icons>
+                      <Screenshots>
+                        <Screenshot Path="WidgetProvider\Assets\CalendarWidget.png" DisplayAltText="日历小组件" />
+                      </Screenshots>
+                    </ThemeResources>
+                  </Definition>
+
+                  <Definition Id="note" DisplayName="便签" Description="第一条便签内容"
+                              AllowMultiple="true" IsCustomizable="false">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="WidgetProvider\Assets\StoreLogo.png" /></Icons>
+                      <Screenshots>
+                        <Screenshot Path="WidgetProvider\Assets\NoteWidget.png" DisplayAltText="便签小组件" />
+                      </Screenshots>
+                    </ThemeResources>
+                  </Definition>
+
+                  <Definition Id="notes" DisplayName="便签墙" Description="最多五条便签"
+                              AllowMultiple="true" IsCustomizable="false">
+                    <Capabilities>
+                      <Capability><Size Name="medium" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="WidgetProvider\Assets\StoreLogo.png" /></Icons>
+                      <Screenshots>
+                        <Screenshot Path="WidgetProvider\Assets\NoteWidget.png" DisplayAltText="便签墙小组件" />
+                      </Screenshots>
+                    </ThemeResources>
+                  </Definition>
+
+                  <Definition Id="music" DisplayName="音乐" Description="当前播放的曲目"
+                              AllowMultiple="true" IsCustomizable="false">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="WidgetProvider\Assets\StoreLogo.png" /></Icons>
+                      <Screenshots>
+                        <Screenshot Path="WidgetProvider\Assets\MusicWidget.png" DisplayAltText="音乐小组件" />
+                      </Screenshots>
+                    </ThemeResources>
+                  </Definition>
+
+                  <Definition Id="quick" DisplayName="快捷开关" Description="常用开关的当前状态"
+                              AllowMultiple="true" IsCustomizable="false">
+                    <Capabilities>
+                      <Capability><Size Name="medium" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="WidgetProvider\Assets\StoreLogo.png" /></Icons>
+                      <Screenshots>
+                        <Screenshot Path="WidgetProvider\Assets\QuickWidget.png" DisplayAltText="快捷开关小组件" />
+                      </Screenshots>
+                    </ThemeResources>
+                  </Definition>
+
+                </Definitions>
+              </WidgetProvider>
+            </uap3:Properties>
+          </uap3:AppExtension>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+</Package>

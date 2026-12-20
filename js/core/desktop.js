@@ -17,8 +17,48 @@
     (document.body && document.body.classList.contains('surface-mode')) ||
     !!(global.Surface && Surface.active);
 
+  /* 多显示器时桌面层窗口铺满整个虚拟桌面，磁贴坐标以主屏为原点，
+     所以屏幕上的元素坐标 = 逻辑坐标 + 主屏偏移 */
+  const offX = () => (inSurface() && global.Surface && Number.isFinite(Surface.offX)) ? Surface.offX : 0;
+  const offY = () => (inSurface() && global.Surface && Number.isFinite(Surface.offY)) ? Surface.offY : 0;
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(v, b));
+
+  /* 一颗磁贴的「逻辑矩形」（主屏坐标系）：优先 px/py，其次 col/row 网格 */
+  const rectOf = t => {
+    const x = Number.isFinite(t.px) ? t.px : gx(Math.max(0, t.col || 0));
+    const y = Number.isFinite(t.py) ? t.py : gy(Math.max(0, t.row || 0));
+    const w = px(Math.max(1, t.w || 1)), h = px(Math.max(1, t.h || 1));
+    return { x, y, w, h, r: x + w, b: y + h, cx: x + w / 2, cy: y + h / 2 };
+  };
+
+  /* 对齐参考线层：独立挂在 body 上（桌面层里 #guides 被隐藏了），固定铺满视口 */
+  function guideLayer() {
+    let g = document.getElementById('dragGuides');
+    if (!g) {
+      g = document.createElement('div');
+      g.id = 'dragGuides';
+      g.className = 'drag-guides';
+      document.body.appendChild(g);
+    }
+    return g;
+  }
+
+  /* 缩放时的尺寸气泡（2 × 2 这种） */
+  function sizeTip() {
+    let tip = document.getElementById('rsTip');
+    if (!tip) {
+      tip = document.createElement('div');
+      tip.id = 'rsTip';
+      tip.className = 'rs-tip';
+      document.body.appendChild(tip);
+    }
+    return tip;
+  }
+
   const Desktop = {
-    UNIT, GAP,
+    UNIT, GAP, OX, OY,
+    rectOf,
 
     place(el, t) {
       /* 多显示器：桌面层窗口铺的是「整个虚拟桌面」，而磁贴坐标是相对主屏
@@ -68,104 +108,146 @@
       el.addEventListener('pointerdown', e => {
         /* v1.0.11 — 磁贴不再「整块都能拖」。
            只有底部中间的移动横条（.tile-move）能拖位置、右下角斜纹（.tile-grip）能改大小；
-           正文区域一律放行 —— 磁贴里的按钮/条目该点哪里点哪里，不会被拖拽抢走。
-           （以前 pointerdown 绑在磁贴根上，正文里任何非 button 的元素
-             —— 日历日期格、文件夹条目、便签圆点 —— 都会被判成拖拽起点。） */
+           正文区域一律放行 —— 磁贴里的按钮/条目该点哪里点哪里，不会被拖拽抢走。 */
+        if (e.button !== undefined && e.button !== 0) return;
         const isGrip = !!e.target.closest('.tile-grip');
         const isMove = !!e.target.closest('.tile-move');
         if (!isGrip && !isMove) return;
         if (t.locked && !isGrip) return;
         e.preventDefault();
 
-        const start = { mx: e.clientX, my: e.clientY, x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
-        el.setPointerCapture(e.pointerId);
-        el.classList.add(isGrip ? 'resizing' : 'dragging');
+        const ox = offX(), oy = offY();
+        const start = {
+          mx: e.clientX, my: e.clientY,
+          x: el.offsetLeft, y: el.offsetTop,            /* 屏幕上的像素（含多屏偏移） */
+          lx: el.offsetLeft - ox, ly: el.offsetTop - oy, /* 逻辑坐标（主屏坐标系） */
+          w: el.offsetWidth, h: el.offsetHeight
+        };
+        try { el.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
 
-        /* v1.0.11 — 位移阈值在「动手」这一层就生效，而不只是 up 的时候判断。
-           以前是：move 里先把 el.style.left/top 改了、还跑了 magnetic() 吸附，
-           到 pointerup 才发现位移太小、判断「没拖动」直接 return —— 但坐标早改了，
-           磁贴会肉眼可见地「抖一下 / 跳一下」。
-           现在：位移没超过阈值之前 move 什么都不做，超过之后才真正开始拖。 */
         let armed = false;
         const THRESHOLD = 3;
+        let res = { cols: Math.max(1, t.w || 1), rows: Math.max(1, t.h || 1) };
+        let last = { lx: start.lx, ly: start.ly };
 
         const move = ev => {
           const dx = ev.clientX - start.mx, dy = ev.clientY - start.my;
           if (!armed) {
             if (Math.abs(dx) <= THRESHOLD && Math.abs(dy) <= THRESHOLD) return;
             armed = true;
+            el.classList.add(isGrip ? 'resizing' : 'dragging');
           }
           const b = this.bounds();
+
           if (isGrip) {
-            let w = Math.max(UNIT, start.w + dx), h = Math.max(UNIT, start.h + dy);
-            w = Math.min(w, b.w - el.offsetLeft - 8);
-            h = Math.min(h, b.h - el.offsetTop - 8);
-            el.style.width = w + 'px';
-            el.style.height = h + 'px';
+            /* 缩放：直接按网格单元吸附（像素级自由尺寸没法存档，也让人对不齐） */
+            let cols = Math.max(1, Math.round((start.w + dx + GAP) / (UNIT + GAP)));
+            let rows = Math.max(1, Math.round((start.h + dy + GAP) / (UNIT + GAP)));
+            const availW = b.w - start.x - 8, availH = b.h - start.y - 8;
+            cols = Math.min(cols, Math.max(1, Math.floor((availW + GAP) / (UNIT + GAP))), Math.max(1, b.cols));
+            rows = Math.min(rows, Math.max(1, Math.floor((availH + GAP) / (UNIT + GAP))), Math.max(1, b.rows));
+            res = { cols, rows };
+            el.style.width = px(cols) + 'px';
+            el.style.height = px(rows) + 'px';
+            const tip = sizeTip();
+            tip.textContent = cols + ' × ' + rows;
+            tip.style.left = (ev.clientX + 16) + 'px';
+            tip.style.top = (ev.clientY + 18) + 'px';
+            tip.classList.add('on');
             return;
           }
-          let x = Math.max(8, Math.min(start.x + dx, b.w - el.offsetWidth - 8));
-          let y = Math.max(8, Math.min(start.y + dy, b.h - el.offsetHeight - 8));
-          el.style.left = x + 'px';
-          el.style.top = y + 'px';
-          if (Store.state.settings.snap) this.magnetic(el, x, y, t.id);
+
+          const rawX = clamp(start.lx + dx, 8, Math.max(8, b.w - start.w - 8));
+          const rawY = clamp(start.ly + dy, 8, Math.max(8, b.h - start.h - 8));
+          const snapOn = !!Store.state.settings.snap;
+
+          if (snapOn) {
+            /* 网格吸附：按松手后的左上角找最近的网格单元，整格移动 */
+            const c = clamp(Math.round((rawX - OX) / (UNIT + GAP)), 0, Math.max(0, b.cols - (t.w || 1)));
+            const r = clamp(Math.round((rawY - OY) / (UNIT + GAP)), 0, Math.max(0, b.rows - (t.h || 1)));
+            const sx = gx(c), sy = gy(r);
+            last = { lx: sx, ly: sy, col: c, row: r };
+            el.style.left = (sx + ox) + 'px';
+            el.style.top = (sy + oy) + 'px';
+            /* 与相邻磁贴边线重合时显示参考线（对齐了就给点反馈） */
+            this.clearGuides();
+            this.alignGuides(sx, sy, start.w, start.h, t.id);
+          } else {
+            /* 自由移动：留在鼠标下方，只被邻近磁贴的边线 / 中线磁吸 */
+            el.style.left = (rawX + ox) + 'px';
+            el.style.top = (rawY + oy) + 'px';
+            this.clearGuides();
+            const m = this.magnetic(el, rawX, rawY, t.id, start.w, start.h);
+            last = { lx: m.x, ly: m.y };
+          }
+        };
+
+        const cleanup = () => {
+          try { el.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+          el.classList.remove('dragging', 'resizing');
+          this.clearGuides();
+          sizeTip().classList.remove('on');
+          el.removeEventListener('pointermove', move);
+          el.removeEventListener('pointerup', up);
+          el.removeEventListener('pointercancel', up);
         };
 
         const up = ev => {
-          el.releasePointerCapture(e.pointerId);
-          el.classList.remove('dragging', 'resizing');
-          this.clearGuides();
-
-          /* 拖出应用窗口边界 = 直接放到 Windows 桌面（落点即磁贴位置）。
-             pointercancel 是系统打断的拖拽，不算「拖出去了」，别把磁贴
-             永久标记成已上桌面。 */
           const cancelled = ev && ev.type === 'pointercancel';
-          /* 位移阈值：没真的拖动就别改坐标、不写档。
-             （armed 已经在 move 里把阈值挡掉了，这里再兜一层，
-               防止没有 move 事件的场景 —— 例如只按下又松开。） */
           const moved = armed || !ev || Math.abs(ev.clientX - start.mx) > 3 || Math.abs(ev.clientY - start.my) > 3;
-          if (!moved) {
-            el.removeEventListener('pointermove', move);
-            el.removeEventListener('pointerup', up);
-            el.removeEventListener('pointercancel', up);
-            return;
-          }
+          if (!moved) { cleanup(); return; }
+
+          /* 拖出应用窗口边界 = 直接放到 Windows 桌面（落点即磁贴位置）。 */
           if (!isGrip && !cancelled && ev && (ev.clientX < -6 || ev.clientY < -6 ||
               ev.clientX > innerWidth + 6 || ev.clientY > innerHeight + 6)) {
             t.desk = true;
             t.px = Math.max(0, Math.round(ev.screenX));
             t.py = Math.max(0, Math.round(ev.screenY));
             Store.save();
+            cleanup();
             Tiles.mountAll();
             if (global.Surface && Surface.syncAuto) Surface.syncAuto();
             toast(`已放到 Windows 桌面 · ${(Tiles.DEFS[t.type] || {}).label || ''}`);
-            el.removeEventListener('pointermove', move);
-            el.removeEventListener('pointerup', up);
-            el.removeEventListener('pointercancel', up);
             return;
           }
 
           if (isGrip) {
-            t.w = Math.max(1, Math.round((el.offsetWidth + GAP) / (UNIT + GAP)));
-            t.h = Math.max(1, Math.round((el.offsetHeight + GAP) / (UNIT + GAP)));
+            t.w = res.cols; t.h = res.rows;
+            /* 左上角保持不动（按当前实际位置写回 px/py 与 col/row） */
+            if (inSurface() || Number.isFinite(t.px) || Number.isFinite(t.py)) {
+              t.px = Math.max(0, start.lx);
+              t.py = Math.max(0, start.ly);
+            }
+            t.col = Math.max(0, Math.round((start.lx - OX) / (UNIT + GAP)));
+            t.row = Math.max(0, Math.round((start.ly - OY) / (UNIT + GAP)));
+            if (inSurface() || Number.isFinite(t.px)) {
+              /* 桌面层也吸附到网格位置，避免缩放后位置半格偏移 */
+              t.col = clamp(t.col, 0, Math.max(0, this.bounds().cols - t.w));
+              t.row = clamp(t.row, 0, Math.max(0, this.bounds().rows - t.h));
+              t.px = gx(t.col); t.py = gy(t.row);
+            }
           } else {
-            const nx = Math.max(0, Math.round(el.offsetLeft));
-            const ny = Math.max(0, Math.round(el.offsetTop));
-            /* 桌面磁贴层用像素坐标定位：必须把新位置写回 px/py。
-               只改 col/row 的话，下面 place() 会拿旧的 px/py 把磁贴弹回
-               原处 —— 表现就是「磁贴一拖到 Windows 桌面就再也拖不动了」。 */
-            if (inSurface()) { t.px = nx; t.py = ny; }
-            t.col = Math.round((nx - OX) / (UNIT + GAP));
-            t.row = Math.round((ny - OY) / (UNIT + GAP));
+            const snapOn = !!Store.state.settings.snap;
+            const nx = Math.max(0, Math.round(last.lx));
+            const ny = Math.max(0, Math.round(last.ly));
+            if (snapOn) {
+              t.col = clamp(last.col != null ? last.col : Math.round((last.lx - OX) / (UNIT + GAP)), 0, Math.max(0, this.bounds().cols - t.w));
+              t.row = clamp(last.row != null ? last.row : Math.round((last.ly - OY) / (UNIT + GAP)), 0, Math.max(0, this.bounds().rows - t.h));
+              /* 桌面磁贴层用像素坐标：吸附后的网格左上角同步写回 px/py。
+                 （last.lx/ly 在吸附时已等于 gx(gx(col)) / gy(row)） */
+              if (inSurface()) { t.px = nx; t.py = ny; }
+            } else {
+              if (inSurface()) { t.px = nx; t.py = ny; }
+              t.col = Math.round((last.lx - OX) / (UNIT + GAP));
+              t.row = Math.round((last.ly - OY) / (UNIT + GAP));
+            }
           }
           this.normalize(t);
           el.classList.add('no-anim');
           this.place(el, t);
           requestAnimationFrame(() => el.classList.remove('no-anim'));
           Store.save();
-          el.removeEventListener('pointermove', move);
-          el.removeEventListener('pointerup', up);
-          el.removeEventListener('pointercancel', up);
+          cleanup();
         };
 
         el.addEventListener('pointermove', move);
@@ -174,39 +256,104 @@
       });
     },
 
-    magnetic(el, x, y, selfId) {
-      const w = el.offsetWidth, h = el.offsetHeight;
-      const others = Store.state.tiles.filter(t => t.id !== selfId);
-      const xs = [], ys = [];
-      others.forEach(t => {
-        const tx = gx(t.col), ty = gy(t.row), tw = px(t.w), th = px(t.h);
-        xs.push(tx, tx + tw / 2, tx + tw);
-        ys.push(ty, ty + th / 2, ty + th);
+    /* 自由拖动时的磁吸：吸附到其它磁贴的边线 / 中线，返回吸附后的坐标并画参考线。
+       之前这里用邻居的 col/row 网格值算，而桌面层磁贴是按 px/py 摆的 ——
+       坐标对不上，磁吸要么不生效要么把人往错的地方拉。现在统一用真实矩形。 */
+    magnetic(el, x, y, selfId, w, h) {
+      if (!Number.isFinite(w)) w = el.offsetWidth;
+      if (!Number.isFinite(h)) h = el.offsetHeight;
+      const SNAP = 8;
+      const others = Store.state.tiles.filter(t => t.id !== selfId && !t.capsule).map(rectOf);
+      const vLines = [], hLines = [];
+      others.forEach(o => {
+        vLines.push({ p: o.x, kind: 'edge' }, { p: o.cx, kind: 'mid' }, { p: o.r, kind: 'edge' });
+        hLines.push({ p: o.y, kind: 'edge' }, { p: o.cy, kind: 'mid' }, { p: o.b, kind: 'edge' });
       });
-      let bx = null, by = null;
-      [x, x + w / 2, x + w].forEach(edge => xs.forEach(tx => {
-        const d = tx - edge;
-        if (Math.abs(d) <= 7 && (!bx || Math.abs(d) < Math.abs(bx.d))) bx = { d, tx };
-      }));
-      [y, y + h / 2, y + h].forEach(edge => ys.forEach(ty => {
-        const d = ty - edge;
-        if (Math.abs(d) <= 7 && (!by || Math.abs(d) < Math.abs(by.d))) by = { d, ty };
-      }));
-      if (bx) el.style.left = (x + bx.d) + 'px';
-      if (by) el.style.top = (y + by.d) + 'px';
-      this.clearGuides();
-      if (bx) this.guide('v', bx.tx);
-      if (by) this.guide('h', by.ty);
+      const pick = (edges, lines, span) => {
+        let best = null;
+        edges.forEach(e => lines.forEach(l => {
+          const d = l.p - e;
+          if (Math.abs(d) <= SNAP && (!best || Math.abs(d) < Math.abs(best.d))) {
+            best = { d, pos: l.p, kind: l.kind };
+          }
+        }));
+        return best;
+      };
+      const bx = pick([x, x + w / 2, x + w], vLines);
+      const by = pick([y, y + h / 2, y + h], hLines);
+      const nx = bx ? x + bx.d : x;
+      const ny = by ? y + by.d : y;
+      const ox = offX(), oy = offY();
+      if (bx) this.guide('v', bx.pos + ox, bx.kind);
+      if (by) this.guide('h', by.pos + oy, by.kind);
+      return { x: nx, y: ny };
     },
 
-    guide(dir, pos) {
+    /* 网格拖动时：跟旁边磁贴的边 / 中线重合就显示参考线 */
+    alignGuides(x, y, w, h, selfId) {
+      const others = Store.state.tiles.filter(t => t.id !== selfId && !t.capsule).map(rectOf);
+      const ox = offX(), oy = offY();
+      const EPS = 0.6;
+      let vx = null, hy = null;
+      for (const o of others) {
+        const xs = [o.x, o.cx, o.r], ys = [o.y, o.cy, o.b];
+        for (const e of [x, x + w / 2, x + w]) {
+          for (const v of xs) if (Math.abs(v - e) < EPS) { vx = v; break; }
+          if (vx != null) break;
+        }
+        for (const e of [y, y + h / 2, y + h]) {
+          for (const v of ys) if (Math.abs(v - e) < EPS) { hy = v; break; }
+          if (hy != null) break;
+        }
+        if (vx != null && hy != null) break;
+      }
+      if (vx != null) this.guide('v', vx + ox);
+      if (hy != null) this.guide('h', hy + oy);
+    },
+
+    guide(dir, pos, kind) {
+      const layer = guideLayer();
       const g = document.createElement('div');
-      g.className = 'guide ' + dir;
+      g.className = 'guide ' + dir + (kind === 'mid' ? ' mid' : '');
       if (dir === 'v') { g.style.left = pos + 'px'; g.style.top = '0'; g.style.height = '100%'; }
       else { g.style.top = pos + 'px'; g.style.left = '0'; g.style.width = '100%'; }
-      $('#guides').appendChild(g);
+      layer.appendChild(g);
     },
-    clearGuides() { $('#guides').innerHTML = ''; },
+    clearGuides() {
+      /* 整个参考线层移除（而不是只清空内容）：桌面层用它判断「有没有浮层」，
+         留一个空的 fixed 全屏容器在 body 上会让磁贴层一直以为有弹窗、鼠标不再穿透 */
+      const layer = document.getElementById('dragGuides');
+      if (layer) layer.remove();
+      const old = $('#guides');
+      if (old) old.innerHTML = '';
+    },
+
+    /* ---------- 单颗磁贴对齐 ---------- */
+    /** 把磁贴吸到最近的网格位 */
+    snapTile(t) {
+      const b = this.bounds();
+      const cur = rectOf(t);
+      const c = clamp(Math.round((cur.x - OX) / (UNIT + GAP)), 0, Math.max(0, b.cols - t.w));
+      const r = clamp(Math.round((cur.y - OY) / (UNIT + GAP)), 0, Math.max(0, b.rows - t.h));
+      t.col = c; t.row = r;
+      if (inSurface() || Number.isFinite(t.px) || Number.isFinite(t.py)) {
+        t.px = gx(c); t.py = gy(r);
+      }
+      Store.save();
+      Tiles.mountAll();
+      toast('已对齐到网格');
+    },
+
+    /** 水平居中（网格列居中） */
+    centerTile(t) {
+      const b = this.bounds();
+      const c = clamp(Math.floor((b.cols - t.w) / 2), 0, Math.max(0, b.cols - t.w));
+      t.col = c;
+      if (inSurface() || Number.isFinite(t.px) || Number.isFinite(t.py)) t.px = gx(c);
+      Store.save();
+      Tiles.mountAll();
+      toast('已水平居中');
+    },
 
     /* ---------- 布局操作 ---------- */
     occupied(col, row, w, h, skipId) {
@@ -442,9 +589,9 @@
       if (!t) return;
       showMenu(e.clientX, e.clientY, [
         { icon: '#i-monitor', label: t.desk ? '从 Windows 桌面移除' : '放到 Windows 桌面', act: () => TileMenu.toggleDesk(t) },
-        { icon: '#i-grid', label: t.widget ? '移出小组件' : '加入小组件', act: () => TileMenu.toggleWidget(t) },
-        { icon: '#i-sparkle', label: '更换磁贴样式', act: () => Panels.openMarket() },
-        { icon: '#i-grid', label: '调整大小 2×2', act: () => { t.w = 2; t.h = 2; Desktop.normalize(t); Store.save(); Tiles.mountAll(); } },
+        { icon: '#i-grid', label: '对齐到网格', act: () => Desktop.snapTile(t) },
+        { icon: '#i-layout', label: '水平居中', act: () => Desktop.centerTile(t) },
+        { icon: '#i-sparkle', label: '磁贴设置与样式', act: () => TileMenu.open(t.id, el2.querySelector('[data-dot]') || el2) },
         { icon: '#i-folder', label: '在文件窗口中打开', act: () => Panels.openTileWindow(t) },
         { sep: true },
         { icon: '#i-trash', label: '移除磁贴', act: () => Desktop.removeTile(t.id) }
@@ -483,5 +630,4 @@
     });
   }
 
-  Object.assign(global, { Desktop, showMenu, bindMenus, bindCtxClick, toggleImmersive, bindImmersive, GRID: { UNIT, GAP, OX, OY } });
-})(window);
+  Object.assign(global, { Desktop, showMenu, bindMenus, bindCtxClick, toggleImmersive, bindImmersive, GRID: { UNIT, GAP, OX, OY } });})(window);

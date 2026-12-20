@@ -599,7 +599,6 @@
     '接管桌面空白处右键，换成可自定义的菜单': 'Take over right-click on empty desktop with a customizable menu',
     '美化方案': 'Look schemes',
     '桌面风格方案': 'Desktop style schemes',
-    '小组件': 'Widgets', '管理': 'Manage', '管理小组件': 'Manage widgets',
     '任务栏': 'Taskbar', '开始菜单': 'Start menu', '玻璃Dock': 'Glass Dock', '经典Dock': 'Classic Dock',
     '当前为网页预览': ' (web preview)',
     '方案记忆': 'Saved looks',

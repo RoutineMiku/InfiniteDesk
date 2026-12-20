@@ -177,6 +177,9 @@ for (const { f, s } of jsSrc) {
 const nativeDialogs = [];
 for (const { f, s } of jsSrc) {
   if (f.includes(path.join('tools', 'audit.js'))) continue;
+  /* asar-verify.js 自己就带 stripComments 的合成样本（注释 / 字符串里故意写坏词），
+     它不是渲染进程代码，不参与同一条扫描规则 */
+  if (f.includes(path.join('tools', 'asar-verify.js'))) continue;
   const srcLines = s.split('\n');
   const cleanLines = stripNoise(s).split('\n');
   cleanLines.forEach((line, i) => {

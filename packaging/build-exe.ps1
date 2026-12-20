@@ -27,11 +27,33 @@ New-Item -ItemType Directory -Path (Join-Path $App 'electron') -Force | Out-Null
 foreach ($f in @('index.html','package.json','LICENSE.md','PRIVACY.md','THIRD-PARTY-NOTICES.md')) {
   Copy-Item $f $App -Force
 }
-foreach ($d in @('css','js','tiles','assets','brand','native','samples','docs')) {
+foreach ($d in @('css','js','tiles','assets','brand','samples','docs')) {
   Copy-Item $d $App -Recurse -Force
 }
-Copy-Item 'electron\main.js'   (Join-Path $App 'electron') -Force
-Copy-Item 'electron\preload.js' (Join-Path $App 'electron') -Force
+# native：排除小组件提供程序的编译输出（bin/obj），便携版不带 100MB 中间产物
+New-Item -ItemType Directory -Path (Join-Path $App 'native') -Force | Out-Null
+Get-ChildItem 'native' | Where-Object { $_.Name -ne 'widget-provider' } | ForEach-Object {
+  Copy-Item $_.FullName (Join-Path $App 'native') -Recurse -Force
+}
+New-Item -ItemType Directory -Path (Join-Path $App 'native\widget-provider') -Force | Out-Null
+Get-ChildItem 'native\widget-provider' | Where-Object { $_.Name -notin @('bin','obj') } | ForEach-Object {
+  Copy-Item $_.FullName (Join-Path $App 'native\widget-provider') -Recurse -Force
+}
+Copy-Item 'electron\main.js'         (Join-Path $App 'electron') -Force
+Copy-Item 'electron\preload.js'      (Join-Path $App 'electron') -Force
+Copy-Item 'electron\widget-bridge.js' (Join-Path $App 'electron') -Force
+Copy-Item 'electron\vpn.js'          (Join-Path $App 'electron') -Force
+
+# vpn-core：随包分发的代理内核。必须放在 resources 下（asar 里的 exe 不能直接执行），
+# 主进程按 process.resourcesPath\vpn-core 定位。
+$Core = Join-Path $Out 'resources\vpn-core'
+if (Test-Path 'vpn-core') {
+  New-Item -ItemType Directory -Path $Core -Force | Out-Null
+  Get-ChildItem 'vpn-core' | ForEach-Object {
+    Copy-Item $_.FullName $Core -Recurse -Force
+  }
+  Write-Host '写入内置代理内核 ...'
+}
 
 Write-Host '生成便携版压缩包 ...'
 $zip = Join-Path (Get-Location) "dist\$Name-$Ver-win64.zip"

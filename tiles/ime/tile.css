@@ -9,7 +9,7 @@
 .ime-opt:hover{ background:var(--accent-soft, rgba(108,92,231,.12)); }
 .ime-opt.on{ background:var(--accent-soft, rgba(108,92,231,.14)); border-color:var(--accent); }
 
-.ime-n{ font-size:11px; font-weight:700; color:var(--ink); }
+.ime-n{ font-size: var(--tile-title-size); font-weight: var(--tile-title-weight); color: var(--ink); }
 .ime-opt.on .ime-n{ color:var(--accent); }
 .ime-d{ font-size:9px; color:var(--ink-3); line-height:1.3;
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; }

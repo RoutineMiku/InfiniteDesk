@@ -10,6 +10,34 @@
   const PRESET_NAME = { mac: '浮岛玻璃', win: '原生圆角', min: '极简纸感', neon: '夜色霓虹' };
   const PRESET_CYCLE = ['mac', 'win', 'min', 'neon'];
 
+  /* v1.0.21：磁贴统一风格 / 图标 / 字体 / 壁纸 / 预设分组 的中文名表 */
+  const TILE_STYLE_NAME = { glass: '玻璃', liquid: '液态玻璃', solid: '纯色', outline: '描边', neon: '霓虹', paper: '纸感' };
+  const TILE_SHADOW_NAME = { none: '无阴影', soft: '轻柔', standard: '标准', strong: '立体' };
+  const TILE_BORDER_NAME = { none: '无边框', subtle: '细边', strong: '亮边', accent: '强调色' };
+  const TILE_PAD_NAME = { compact: '紧凑', standard: '标准', roomy: '宽松' };
+  const TILE_BLUR_NAME = { off: '无模糊', soft: '轻模糊', standard: '标准', strong: '强模糊' };
+  const ICON_SHAPE_NAME = { original: '原图标', rounded: '圆角方形', squircle: '超椭圆', circle: '圆形', square: '方形' };
+  const ICON_PLATE_NAME = { auto: '自动', light: '浅色', dark: '深色', accent: '强调色', glass: '玻璃', none: '无底' };
+  const ICON_FIT_NAME = { small: '小', standard: '标准', large: '大' };
+  const FONT_SIZE_NAME = { small: '小', standard: '标准', large: '大', xlarge: '特大' };
+  const FONT_SMOOTH_NAME = { cleartype: 'ClearType', grayscale: '灰度', off: '关闭' };
+  const WALL_NAME = {
+    mac: '晨曦', win: '蓝调光晕', neon: '霓虹夜景', macos: '暖色流沙',
+    atrium: '浮岛晨光', macdock: '深蓝光斑', lume: '极光夜幕', nexus: '玻璃水色'
+  };
+  const WALL_FILES = ['mac', 'win', 'neon', 'macos', 'atrium', 'macdock', 'lume', 'nexus'];
+  const MAC_FAMILY = ['sch-macos', 'sch-mac-atrium', 'sch-mac-macdock', 'sch-mac-lume', 'sch-mac-nexus', 'sch-mac'];
+  const UI_FONT_STACK = {
+    system: '"Segoe UI Variable Display","Segoe UI","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif',
+    yahei: '"Microsoft YaHei UI","Microsoft YaHei","Segoe UI",sans-serif',
+    dengxian: '"DengXian","等线","Microsoft YaHei UI","Microsoft YaHei",sans-serif',
+    kaiti: '"KaiTi","楷体","STKaiti","Microsoft YaHei",serif',
+    simsun: '"SimSun","宋体","NSimSun","Microsoft YaHei",serif'
+  };
+  const UI_FONT_NAME = { system: '跟随系统', yahei: '微软雅黑', dengxian: '等线', kaiti: '楷体', simsun: '宋体' };
+  /* 字体下拉里的「常用字体」候选（本机装了才出现在常用组，没装的忽略） */
+  const COMMON_FONTS = ['Microsoft YaHei UI', '微软雅黑', 'Noto Sans SC', 'Noto Serif SC', 'DengXian', '等线', 'KaiTi', '楷体', 'SimSun', '宋体', 'FangSong', '仿宋', 'SimHei', '黑体', 'Segoe UI', 'Segoe UI Variable Text', 'Georgia', 'Consolas'];
+
   /* v1.0.12 任务栏三档：旧名 → 新名（off/blur/acrylic/clear 是 v1.0.11 的档位） */
   const TB_STYLE_MAP = {
     off: 'opaque', opaque: 'opaque',
@@ -50,12 +78,17 @@
     { n: '动态视频壁纸', p: '设置 › 壁纸 › 视频壁纸', sec: 'wall' },
     { n: '使用模式', p: '设置 › 桌面磁贴 › 使用模式', sec: 'tiles' },
     { n: '磁贴样式', p: '设置 › 桌面磁贴 › 磁贴样式', sec: 'tiles' },
+    { n: '磁贴统一风格', p: '设置 › 磁贴美化 › 材质风格', sec: 'tilelook' },
+    { n: '快捷方式箭头', p: '设置 › 图标美化 › 快捷方式箭头', sec: 'iconlook' },
+    { n: '重绘桌面图标', p: '设置 › 图标美化 › 统一外形', sec: 'iconlook' },
+    { n: '字体美化', p: '设置 › 字体美化 › Windows 界面字体', sec: 'fontlook' },
     { n: '自动对齐网格', p: '设置 › 布局与整理 › 网格与对齐', sec: 'layout' },
     { n: '自动清理周期', p: '设置 › 布局与整理 › 垃圾箱保留', sec: 'layout' },
-    { n: '音乐磁贴音源', p: '设置 › 音乐磁贴 › 音源名称', sec: 'music' },
+    { n: '音乐磁贴音源', p: '设置 › 桌面磁贴 › 音乐磁贴 · 音源名称', sec: 'tiles' },
     { n: '任务栏透明 / 亚克力', p: '设置 › 任务栏 › 任务栏材质', sec: 'taskbar' },
     { n: '任务栏自动隐藏', p: '设置 › 任务栏 › 任务栏材质', sec: 'taskbar' },
     { n: '任务栏图标靠左', p: '设置 › 任务栏 › 布局', sec: 'taskbar' },
+    { n: '任务栏按钮仅图标 / 图标 + 标题', p: '设置 › 任务栏 › 布局 › 已打开应用的按钮', sec: 'taskbar' },
     { n: '隐藏小组件按钮', p: '设置 › 任务栏 › 布局 › 高级', sec: 'taskbar' },
     { n: '开始菜单皮肤', p: '设置 › 开始菜单 › 基础', sec: 'startmenu' },
     { n: '开始菜单内容', p: '设置 › 开始菜单 › 高级 › 内容', sec: 'startmenu' },
@@ -63,6 +96,9 @@
     { n: '显示文件扩展名', p: '设置 › 桌面图标 › 桌面图标（真实桌面）', sec: 'icons' },
     { n: '恢复经典右键菜单', p: '设置 › 右键菜单 › Windows 右键菜单', sec: 'ctxmenu' },
     { n: '本应用右键菜单', p: '设置 › 右键菜单 › 本应用右键菜单', sec: 'ctxmenu' },
+    { n: '桌面应用', p: '设置 › 桌面应用', sec: 'apps' },
+    { n: '桌面图标快捷方式', p: '设置 › 桌面应用 › 应用', sec: 'apps' },
+    { n: '添加到桌面的磁贴', p: '设置 › 桌面应用 › 可添加到桌面的磁贴', sec: 'apps' },
     { n: '极速索引', p: '设置 › 文件与解压 › 文件管理器', sec: 'files' },
     { n: '默认压缩格式', p: '设置 › 文件与解压 › 默认压缩格式', sec: 'files' },
     { n: '删除特效', p: '设置 › 动效 › 删除特效', sec: 'fx' },
@@ -72,7 +108,7 @@
     { n: '系统明暗 / 强调色', p: '设置 › 同步到 Windows', sec: 'win' },
     { n: '当前负载', p: '设置 › 性能与能力 › 当前负载', sec: 'perf' },
     { n: '运行中的能力', p: '设置 › 性能与能力 › 运行中的能力', sec: 'perf' },
-    { n: '导入磁贴包', p: '设置 › 磁贴包 › 已导入的磁贴', sec: 'plugin' },
+    { n: '导入磁贴包', p: '磁贴库 › 磁贴包 › 已导入的磁贴', sec: 'tiles' },
     { n: '许可协议与隐私', p: '设置 › 关于 › 法律信息', sec: 'about' }
   ];
 
@@ -80,14 +116,15 @@
    *  注意：推荐区只由 smRec 一个设置说了算（Start_IrisRecommendations 是
    *  开始菜单的键，任务栏布局再写一遍会和开始菜单互相覆盖）。 */
   const SHELL_PLANS = {
-    mac: { taskbar: 'full', tbAlpha: 8, tbTint: 'light', align: 'center', iconSize: 'default', search: 'icon', widgets: 'off', taskview: 'off', smRec: false, lnSkin: 'glass' },
-    win: { taskbar: 'translucent', tbAlpha: 45, tbTint: 'auto', align: 'center', iconSize: 'default', search: 'box', widgets: 'on', taskview: 'on', smRec: true, lnSkin: 'classic' },
-    min: { taskbar: 'full', tbAlpha: 0, tbTint: 'light', align: 'left', iconSize: 'small', search: 'hidden', widgets: 'off', taskview: 'off', smRec: false, lnSkin: 'min' }
+    /* merge：always = 仅图标（像 Dock 一样只显示小图标）；whenfull = 挤满才合并；never = 图标 + 标题长条 */
+    mac: { taskbar: 'full', tbAlpha: 8, tbTint: 'light', align: 'center', iconSize: 'large', search: 'icon', widgets: 'off', taskview: 'off', merge: 'always', smRec: false, lnSkin: 'glass' },
+    win: { taskbar: 'translucent', tbAlpha: 45, tbTint: 'auto', align: 'center', iconSize: 'default', search: 'box', widgets: 'on', taskview: 'on', merge: 'whenfull', smRec: true, lnSkin: 'classic' },
+    min: { taskbar: 'full', tbAlpha: 0, tbTint: 'light', align: 'left', iconSize: 'small', search: 'hidden', widgets: 'off', taskview: 'off', merge: 'always', smRec: false, lnSkin: 'min' }
   };
 
   const Panels = {
     /* ---------------- 主题应用 ---------------- */
-    applyAll() {
+    applyAll(opts) {
       const s = Store.state.settings;
       document.documentElement.dataset.preset = s.preset;
       document.documentElement.dataset.fx = s.fxLevel || 'normal';
@@ -95,6 +132,9 @@
       this.applyAccent(s.accent);
       document.documentElement.style.setProperty('--alpha', (s.alpha / 100).toFixed(2));
       document.documentElement.style.setProperty('--radius', s.radius + 'px');
+      /* v1.0.21：磁贴统一风格（材质 / 阴影 / 边框 / 内边距 / 模糊）与软件界面字体 */
+      this.applyTileLook();
+      this.applyUiFont(s);
       const dark = s.preset === 'neon';
       /* 应用内的夜间滤镜跟随「系统明暗」。
          v1.0.13：winTheme = auto 表示「不修改系统」，此时读 Windows 的真实值，
@@ -146,7 +186,12 @@
       document.documentElement.dataset.mode = mode;
       $$('#settings [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
       $('#desktop')?.classList.toggle('ws-mode', mode === 'inapp');
-      if (global.Tiles) Tiles.mountAll();
+      /* v1.0.22：控制面板里 #desktop 是隐藏的（设置式主界面不画桌面磁贴），
+         以前每次 applyAll 都在隐藏容器里重建全部磁贴并绑定定时器，开局白做一遍；
+         只有桌面磁贴层（surface-mode）或启动时由 boot 显式挂载才需要。 */
+      const surfLayer = document.documentElement.classList.contains('surface-mode');
+      const panelOnly = document.documentElement.classList.contains('panel-mode');
+      if (global.Tiles && !(opts && opts.skipTiles) && (surfLayer || !panelOnly)) Tiles.mountAll();
       if ($('#schemeList')) this.paintSchemes();
     },
 
@@ -438,6 +483,465 @@
       root.setProperty('--accent', hex);
       root.setProperty('--accent-2', light);
       root.setProperty('--accent-soft', `rgba(${r},${g},${b},0.12)`);
+      root.setProperty('--accent-rgb', `${r},${g},${b}`);
+    },
+
+    /* ============================================================
+       v1.0.21：磁贴统一风格 / 图标美化 / 字体美化 / 预设
+       ============================================================ */
+
+    /** 把磁贴统一风格的五项写进 <html data-tile*>（CSS 全量生效），再刷新设置页控件 */
+    applyTileLook() {
+      const s = Store.state.settings;
+      const root = document.documentElement;
+      root.dataset.tilestyle = s.tileStyle || 'glass';
+      root.dataset.tileshadow = s.tileShadow || 'standard';
+      root.dataset.tileborder = s.tileBorder || 'subtle';
+      root.dataset.tilepad = s.tilePad || 'standard';
+      root.dataset.tileblur = s.tileBlur || 'standard';
+      root.style.setProperty('--tile-pad', ({ compact: '10px', standard: '14px', roomy: '18px' })[s.tilePad || 'standard']);
+      this.paintTileLook();
+    },
+
+    /** 本应用界面字体（跟随系统 / 雅黑 / 等线 / 楷体 / 宋体） */
+    applyUiFont(s) {
+      s = s || Store.state.settings;
+      const k = s.uiFont || 'system';
+      document.documentElement.dataset.uifont = k;
+      document.documentElement.style.setProperty('--ui-font', UI_FONT_STACK[k] || UI_FONT_STACK.system);
+    },
+
+    /** 磁贴风格设置页：标签 / 选中态 / 滑杆 / 说明 + 真实磁贴预览 */
+    paintTileLook() {
+      const s = Store.state.settings;
+      const style = s.tileStyle || 'glass';
+      const tag = $('#tileLookTag');
+      if (tag) tag.textContent = T(TILE_STYLE_NAME[style] || style);
+      $$('#tileStyleGrid .ts-card').forEach(c => c.classList.toggle('on', c.dataset.tilestyle === style));
+      const ar = $('#tileAlphaRange'), rr = $('#tileRadiusRange');
+      if (ar) { ar.value = s.alpha; const av = $('#tileAlphaVal'); if (av) av.textContent = s.alpha + '%'; }
+      if (rr) { rr.value = s.radius; const rv = $('#tileRadiusVal'); if (rv) rv.textContent = s.radius + 'px'; }
+      const st = $('#tileLookState');
+      if (st) {
+        st.textContent = T('当前风格') + '：' + T(TILE_STYLE_NAME[style] || style) +
+          ' · ' + T('阴影') + ' ' + T(TILE_SHADOW_NAME[s.tileShadow || 'standard'] || '') +
+          ' · ' + T('边框') + ' ' + T(TILE_BORDER_NAME[s.tileBorder || 'subtle'] || '') +
+          ' · ' + T('内边距') + ' ' + T(TILE_PAD_NAME[s.tilePad || 'standard'] || '') +
+          ' · ' + T('背景模糊') + ' ' + T(TILE_BLUR_NAME[s.tileBlur || 'standard'] || '') +
+          ' · ' + T('透明度') + ' ' + s.alpha + '% · ' + T('圆角') + ' ' + s.radius + 'px' +
+          '。' + T('这些设置同样会存进预设，应用预设时整套切换。');
+      }
+      /* 实时预览：画一颗真实天气磁贴，样式随 <html data-tile*> 与 CSS 变量即时变化 */
+      const wrap = $('#tileStylePrev');
+      if (!wrap || !global.Tiles || typeof Tiles.tileHTML !== 'function' || !Tiles.DEFS || !Tiles.DEFS.weather) return;
+      if (wrap.querySelector('.tile')) return;
+      const gpx = n => n * 118 + (n - 1) * 16;
+      const tw = gpx(2), th = gpx(2), sc = 0.74;
+      let html = '';
+      try {
+        html = Tiles.tileHTML({
+          id: '__tlprev', type: 'weather', col: 0, row: 0, w: 2, h: 2,
+          variant: 'default', name: T('天气'), entry: 'pc', path: '', dir: ''
+        });
+      } catch (e) { html = ''; }
+      if (!html) return;
+      wrap.style.width = (tw * sc) + 'px';
+      wrap.style.height = (th * sc) + 'px';
+      wrap.innerHTML = `<span class="tg-real-in" style="--tg-scale:${sc}">${html}</span>`;
+      const tile = wrap.querySelector('.tile');
+      if (tile) {
+        tile.style.width = tw + 'px';
+        tile.style.height = th + 'px';
+        tile.style.left = '0px';
+        tile.style.top = '0px';
+        tile.classList.remove('enter');
+      }
+    },
+
+    /** 图标美化设置页：控件高亮 + 读取真实 Windows 桌面图标状态 */
+    async paintIconLook() {
+      const s = Store.state.settings;
+      $$('[data-set]').forEach(g => {
+        const k = g.dataset.set;
+        $$('button', g).forEach(b => b.classList.toggle('on', b.dataset.v === s[k]));
+      });
+      const tag = $('#iconLookTag');
+      const state = $('#iconLookState');
+      const shape = s.iconShape || 'original';
+      const arrowOff = s.iconArrow === 'off';
+      const shapeName = T(ICON_SHAPE_NAME[shape] || shape);
+      const plateName = T(ICON_PLATE_NAME[s.iconPlate || 'auto'] || '');
+      const fitName = T(ICON_FIT_NAME[s.iconFit || 'standard'] || '');
+      if (!global.Native || !Native.available || !Native.canLook) {
+        if (tag) tag.textContent = T('仅桌面版');
+        if (state) state.textContent = T('浏览器预览中：设置会保存进预设；在桌面版点「应用图标美化」或应用预设后，才会真正修改 Windows 桌面图标（去箭头 / 重绘外形）。');
+        return;
+      }
+      if (tag) tag.textContent = T('读取中…');
+      try {
+        const st = await Native.getIconLook();
+        if (!st || st.ok === false) {
+          if (tag) tag.textContent = T('读取失败');
+          if (state) state.textContent = T('读取桌面图标状态失败') + (st && st.error ? ' · ' + st.error : '');
+          return;
+        }
+        const n = st.redrawn || 0;
+        const aOff = st.arrow === 'off';
+        if (tag) tag.textContent = (aOff ? T('已去箭头') : T('原样箭头')) + (n > 0 ? ' · ' + T('已重绘') + ' ' + n : '');
+        const parts = [];
+        parts.push(T('系统当前') + '：' + T('快捷方式箭头') + (aOff ? T('已去掉') : T('保留')));
+        parts.push(n > 0
+          ? (T('已重绘') + ' ' + n + ' ' + T('个桌面快捷方式') + (st.shape && st.shape !== 'original'
+            ? '（' + T(ICON_SHAPE_NAME[st.shape] || st.shape) + (st.plate ? ' · ' + T(ICON_PLATE_NAME[st.plate] || st.plate) + T('底') : '') + '）' : ''))
+          : T('桌面快捷方式还是原图标'));
+        parts.push(T('当前选择') + '：' + shapeName + (shape !== 'original' ? ' · ' + plateName + T('底') + ' · ' + T('占比') + fitName : '') + ' · ' + T('箭头') + (arrowOff ? T('去掉') : T('保留')));
+        if (state) state.textContent = parts.join(' · ') + '。' + T('改完点「应用图标美化」生效（会重启资源管理器刷新桌面）。');
+      } catch (e) {
+        if (tag) tag.textContent = T('读取失败');
+        if (state) state.textContent = T('读取桌面图标状态失败');
+      }
+    },
+
+    /** 字体美化设置页：字体下拉 / 预览 / 原生状态 */
+    async paintFontLook() {
+      const s = Store.state.settings;
+      const fam = s.fontFamily || 'system';
+      const size = s.fontSize || 'standard';
+      const smooth = s.fontSmooth || 'cleartype';
+      const sizeName = T(FONT_SIZE_NAME[size] || size);
+      const smoothName = T(FONT_SMOOTH_NAME[smooth] || smooth);
+      const famLabel = fam === 'system' ? T('系统默认') : fam;
+      /* 字体预览：用所选字体 + 字号 + 平滑方式渲染一段模拟界面 */
+      const prev = $('#fontPrev');
+      if (prev) {
+        const clean = String(fam).replace(/["\\]/g, '');
+        prev.style.fontFamily = fam === 'system'
+          ? '"Microsoft YaHei UI","Microsoft YaHei","Segoe UI","PingFang SC",sans-serif'
+          : `"${clean}","Microsoft YaHei UI","Microsoft YaHei","Segoe UI",sans-serif`;
+        prev.dataset.smooth = smooth;
+        const px = ({ small: 12, standard: 13, large: 15, xlarge: 18 })[size] || 13;
+        const body = $('#fontPrevBody');
+        if (body) body.style.fontSize = px + 'px';
+        const title = $('#fontPrevTitle');
+        if (title) title.style.fontSize = Math.max(11, px - 0.5) + 'px';
+        const nm = $('#fontPrevName');
+        if (nm) nm.textContent = (fam === 'system' ? T('系统默认字体') : fam) + ' · ' + sizeName + ' · ' + smoothName;
+      }
+      /* 标签先写（同步），下拉与状态随后异步补齐 */
+      const tag = $('#fontLookTag');
+      if (tag) tag.textContent = famLabel + ' · ' + sizeName + ' · ' + smoothName;
+      await this.fillFontSelect();
+      const sel = $('#fontFamilySel');
+      if (sel) {
+        if ([...sel.options].some(o => o.value === fam)) sel.value = fam;
+        else if (fam !== 'system') {
+          const o = document.createElement('option');
+          o.value = fam; o.textContent = fam;
+          sel.appendChild(o); sel.value = fam;
+        } else sel.value = 'system';
+      }
+      const state = $('#fontLookState');
+      if (!state) return;
+      if (!global.Native || !Native.available || !Native.canLook) {
+        state.textContent = T('浏览器预览中：字体设置会保存进预设；在桌面版点「应用到 Windows」或应用预设后，才会真正修改 Windows 界面字体。');
+        return;
+      }
+      try {
+        const st = await Native.getFontState();
+        if (st && st.ok !== false) {
+          state.textContent = T('系统当前界面字体') + '：' + (st.family || '—') + ' · ' + T('平滑') + ' ' + T(FONT_SMOOTH_NAME[st.smooth] || st.smooth || '') +
+            (st.pending ? ' · ' + T('已备份原字体，可随时还原') : '') +
+            '。' + T('待应用') + '：' + famLabel + ' · ' + sizeName + ' · ' + smoothName +
+            '。' + T('已打开的旧窗口标题栏需新开窗口后显示新字体。');
+        }
+      } catch (e) { /* 状态读取失败不影响设置与预览 */ }
+    },
+
+    /** 填字体下拉：本机已安装字体分组（常用 / 全部），桌面版读取一次后缓存 */
+    async fillFontSelect(force) {
+      const sel = $('#fontFamilySel');
+      if (!sel) return;
+      if (this._fontsLoaded && !force) return;
+      const s = Store.state.settings;
+      const cur = s.fontFamily || 'system';
+      let fonts = [];
+      if (global.Native && Native.available && Native.canLook) {
+        try {
+          const r = await Native.listFonts();
+          if (r && r.ok && Array.isArray(r.fonts)) fonts = r.fonts.filter(x => typeof x === 'string' && x.trim());
+        } catch (e) { fonts = []; }
+      }
+      this._fontsLoaded = true;
+      const esc = x => this.esc(x);
+      const lower = f => String(f).toLowerCase();
+      if (!fonts.length) {
+        sel.innerHTML = `<option value="system">${esc(T('系统默认（桌面版可读取本机字体）'))}</option>` +
+          (cur !== 'system' ? `<option value="${esc(cur)}">${esc(cur)}</option>` : '');
+        sel.value = cur;
+        return;
+      }
+      const byLow = new Map();
+      fonts.forEach(f => { const k = lower(f); if (!byLow.has(k)) byLow.set(k, f); });
+      const common = [];
+      COMMON_FONTS.forEach(f => { const hit = byLow.get(lower(f)); if (hit && !common.includes(hit)) common.push(hit); });
+      const commonSet = new Set(common);
+      const rest = [...byLow.values()].filter(f => !commonSet.has(f)).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+      let html = `<option value="system">${esc(T('系统默认（按系统语言自动选择）'))}</option>`;
+      if (cur !== 'system' && !byLow.has(lower(cur))) {
+        html += `<option value="${esc(cur)}">${esc(cur)}（${esc(T('本机未安装，将回退默认'))}）</option>`;
+      }
+      if (common.length) {
+        html += `<optgroup label="${esc(T('常用字体'))}">` + common.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('') + '</optgroup>';
+      }
+      html += `<optgroup label="${esc(T('全部已安装字体'))}（${rest.length}）">` + rest.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('') + '</optgroup>';
+      sel.innerHTML = html;
+      sel.value = [...sel.options].some(o => o.value === cur) ? cur : 'system';
+    },
+
+    /** v1.0.21：绑定 磁贴美化 / 图标美化 / 字体美化 三页的控件 */
+    bindLook() {
+      const needDesk = msg => {
+        if (global.Native && Native.available && Native.canLook) return true;
+        toast(T(msg || '该功能需要桌面版'), 'warn');
+        return false;
+      };
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+      /* ---------- 磁贴统一风格 ---------- */
+      $('#tileStyleGrid')?.addEventListener('click', e => {
+        const c = e.target.closest('.ts-card[data-tilestyle]');
+        if (!c) return;
+        Store.state.settings.tileStyle = c.dataset.tilestyle;
+        Store.save();
+        this.applyAll();
+        toast(T('磁贴材质') + ' · ' + T(TILE_STYLE_NAME[c.dataset.tilestyle] || c.dataset.tilestyle));
+      });
+      $('#tileAlphaRange')?.addEventListener('input', e => {
+        const v = Math.max(30, Math.min(96, +e.target.value || 66));
+        Store.state.settings.alpha = v;
+        document.documentElement.style.setProperty('--alpha', (v / 100).toFixed(2));
+        const ar = $('#alphaRange'); if (ar) ar.value = v;
+        const av = $('#alphaVal'); if (av) av.textContent = v + '%';
+        Store.save();
+        this.paintTileLook();
+      });
+      $('#tileRadiusRange')?.addEventListener('input', e => {
+        const v = Math.max(8, Math.min(34, +e.target.value || 24));
+        Store.state.settings.radius = v;
+        document.documentElement.style.setProperty('--radius', v + 'px');
+        const rr = $('#radiusRange'); if (rr) rr.value = v;
+        const rv = $('#radiusVal'); if (rv) rv.textContent = v + 'px';
+        Store.save();
+        this.paintTileLook();
+      });
+      $('#tileLookReset')?.addEventListener('click', () => {
+        const s = Store.state.settings;
+        s.tileStyle = 'glass';
+        s.tileShadow = 'standard';
+        s.tileBorder = 'subtle';
+        s.tilePad = 'standard';
+        s.tileBlur = 'standard';
+        Store.save();
+        this.applyAll();
+        toast(T('磁贴风格已恢复默认'));
+      });
+      $('#tileLookSavePreset')?.addEventListener('click', async () => {
+        const n = (Store.state.schemes || []).filter(x => !x.builtin).length + 1;
+        const name = await UI.prompt({ title: T('存为新预设'), value: T('我的预设') + ' ' + n });
+        if (!name || !name.trim()) return;
+        const sc = Store.saveScheme(name.trim());
+        this.paintSchemes();
+        toast(T('已存为新预设') + ' · ' + sc.name + ' · ' + T('可在「美化方案」里一键切换'));
+      });
+
+      /* ---------- 图标美化 ---------- */
+      const runIconLook = async () => {
+        const s = Store.state.settings;
+        const r1 = await Native.applyIconArrow(s.iconArrow === 'off');
+        if (!r1 || r1.ok === false) return { ok: false, step: 'arrow', error: (r1 && r1.error) || '' };
+        let r2 = null;
+        if (s.iconShape && s.iconShape !== 'original') {
+          r2 = await Native.applyIconRedraw({
+            shape: s.iconShape, plate: s.iconPlate || 'auto',
+            fit: s.iconFit || 'standard', accent: s.accent || '#0A84FF'
+          });
+          if (!r2 || r2.ok === false) return { ok: false, step: 'redraw', error: (r2 && r2.error) || '' };
+        } else {
+          r2 = await Native.restoreIconRedraw();
+        }
+        return {
+          ok: true,
+          redrawn: r2 && r2.applied != null ? r2.applied : ((r2 && r2.restored) || 0),
+          failed: (r2 && r2.failed) || 0
+        };
+      };
+      const afterIcon = async () => {
+        const rr = await Native.restartExplorer();
+        await sleep(900);
+        await this.paintIconLook();
+        if (rr && rr.ok === false) toast(T('图标已写入，但重启资源管理器失败，请手动刷新桌面'), 'warn');
+        return !(rr && rr.ok === false);
+      };
+
+      $('#iconLookApply')?.addEventListener('click', async () => {
+        if (!needDesk('图标美化需要桌面版')) return;
+        const btn = $('#iconLookApply');
+        if (btn && btn.disabled) return;
+        if (btn) btn.disabled = true;
+        const state = $('#iconLookState');
+        if (state) state.textContent = T('正在处理桌面快捷方式图标…');
+        try {
+          const r = await runIconLook();
+          if (!r.ok) {
+            toast(T('图标美化失败') + ' · ' + (r.error || r.step), 'warn');
+            await this.paintIconLook();
+            return;
+          }
+          const s = Store.state.settings;
+          let msg = s.iconArrow === 'off' ? T('已去掉快捷方式箭头') : T('快捷方式箭头保持原样');
+          if (s.iconShape !== 'original') {
+            msg += ' · ' + T(ICON_SHAPE_NAME[s.iconShape] || s.iconShape) +
+              (r.redrawn ? ' · ' + T('已重绘') + ' ' + r.redrawn + ' ' + T('个图标') : '') +
+              (r.failed ? ' · ' + r.failed + ' ' + T('个无法修改（公共桌面快捷方式需管理员权限）') : '');
+          } else {
+            msg += ' · ' + T('图标外形保持原样');
+          }
+          toast(msg + ' · ' + T('正在刷新桌面…'));
+          await afterIcon();
+        } catch (e) {
+          toast(T('图标美化失败') + ' · ' + ((e && e.message) || ''), 'warn');
+          await this.paintIconLook();
+        } finally { if (btn) btn.disabled = false; }
+      });
+
+      $('#iconLookOptimize')?.addEventListener('click', async () => {
+        if (!needDesk('图标美化需要桌面版')) return;
+        const btn = $('#iconLookOptimize');
+        if (btn && btn.disabled) return;
+        if (btn) btn.disabled = true;
+        const s = Store.state.settings;
+        /* 一键自动优化：去箭头 + 按所选外形（未选则圆角方形）重绘 + 桌面图标统一中等/宽间距/隐藏扩展名 */
+        s.iconArrow = 'off';
+        if (!s.iconShape || s.iconShape === 'original') s.iconShape = 'rounded';
+        if (!s.iconPlate || s.iconPlate === 'auto') s.iconPlate = 'light';
+        s.iconFit = 'large';
+        s.iconSize = 'medium';
+        s.deskSpacing = 'wide';
+        s.winExt = false;
+        Store.save();
+        this.applyAll();
+        const state = $('#iconLookState');
+        if (state) state.textContent = T('正在自动统一桌面图标…');
+        try {
+          if (global.Native && typeof Native.applyDeskStyle === 'function') {
+            await Native.applyDeskStyle({
+              size: s.iconSize, spacing: s.deskSpacing,
+              autoArrange: !!s.winAutoArrange, hideExt: s.winExt === false, hideIcons: !!s.winHideIcons
+            });
+          }
+          const r = await runIconLook();
+          if (!r.ok) {
+            toast(T('图标美化失败') + ' · ' + (r.error || r.step), 'warn');
+            await this.paintIconLook();
+            return;
+          }
+          toast(T('桌面图标已自动统一') + ' · ' + T('去箭头') + ' · ' + T(ICON_SHAPE_NAME[s.iconShape] || s.iconShape) +
+            ' · ' + T('中等大小 / 宽间距 / 隐藏扩展名') + ' · ' + T('正在刷新桌面…'));
+          await afterIcon();
+        } catch (e) {
+          toast(T('图标美化失败') + ' · ' + ((e && e.message) || ''), 'warn');
+          await this.paintIconLook();
+        } finally { if (btn) btn.disabled = false; }
+      });
+
+      $('#iconLookRestore')?.addEventListener('click', async () => {
+        if (!needDesk('图标美化需要桌面版')) return;
+        const btn = $('#iconLookRestore');
+        if (btn && btn.disabled) return;
+        if (btn) btn.disabled = true;
+        const state = $('#iconLookState');
+        if (state) state.textContent = T('正在还原桌面图标…');
+        try {
+          const r1 = await Native.applyIconArrow(false);
+          const r2 = await Native.restoreIconRedraw();
+          const ok = (!r1 || r1.ok !== false) && (!r2 || r2.ok !== false);
+          const s = Store.state.settings;
+          s.iconArrow = 'keep'; s.iconShape = 'original';
+          Store.save();
+          this.applyAll();
+          toast(ok
+            ? T('已还原桌面图标') + (r2 && r2.restored ? ' · ' + r2.restored + ' ' + T('个快捷方式恢复原图标') : '') + ' · ' + T('箭头已恢复')
+            : T('还原失败'), ok ? '' : 'warn');
+          await afterIcon();
+        } catch (e) {
+          toast(T('还原失败') + ' · ' + ((e && e.message) || ''), 'warn');
+          await this.paintIconLook();
+        } finally { if (btn) btn.disabled = false; }
+      });
+
+      $('#iconLookRefresh')?.addEventListener('click', () => { this.paintIconLook(); });
+
+      /* ---------- 字体美化 ---------- */
+      $('#fontFamilySel')?.addEventListener('change', e => {
+        Store.state.settings.fontFamily = e.target.value || 'system';
+        Store.save();
+        this.paintFontLook();
+      });
+      $('#fontApply')?.addEventListener('click', async () => {
+        if (!needDesk('字体美化需要桌面版')) return;
+        const btn = $('#fontApply');
+        if (btn && btn.disabled) return;
+        if (btn) btn.disabled = true;
+        const s = Store.state.settings;
+        const state = $('#fontLookState');
+        if (state) state.textContent = T('正在写入 Windows 界面字体…');
+        try {
+          const r = await Native.applyFont({ family: s.fontFamily || 'system', size: s.fontSize || 'standard', smooth: s.fontSmooth || 'cleartype' });
+          if (!r || r.ok === false) {
+            toast(T('字体应用失败') + (r && r.error ? ' · ' + r.error : ''), 'warn');
+          } else if (r.fallback) {
+            toast(T('所选字体本机未安装，已改用系统默认字体') + (r.family ? ' · ' + r.family : ''), 'warn');
+          } else {
+            toast(T('字体已应用到 Windows 界面') + (r.family ? ' · ' + r.family : '') + ' · ' + T('新开窗口或重新登录后生效'));
+          }
+          await this.paintFontLook();
+        } catch (e) {
+          toast(T('字体应用失败') + ' · ' + ((e && e.message) || ''), 'warn');
+          await this.paintFontLook();
+        } finally { if (btn) btn.disabled = false; }
+      });
+      $('#fontRestore')?.addEventListener('click', async () => {
+        if (!needDesk('字体美化需要桌面版')) return;
+        const btn = $('#fontRestore');
+        if (btn && btn.disabled) return;
+        if (btn) btn.disabled = true;
+        const state = $('#fontLookState');
+        if (state) state.textContent = T('正在还原系统字体…');
+        try {
+          const r = await Native.restoreFont();
+          if (!r || r.ok === false) {
+            toast(T('还原系统字体失败'), 'warn');
+          } else if (r.restored === false) {
+            toast(T('当前系统字体未被本软件改过，无需还原'));
+          } else {
+            const s = Store.state.settings;
+            s.fontFamily = 'system'; s.fontSize = 'standard'; s.fontSmooth = 'cleartype';
+            Store.save();
+            this.applyAll();
+            toast(T('已还原系统字体') + ' · ' + T('新开窗口或重新登录后显示原字体'));
+          }
+          await this.paintFontLook();
+        } catch (e) {
+          toast(T('还原系统字体失败') + ' · ' + ((e && e.message) || ''), 'warn');
+          await this.paintFontLook();
+        } finally { if (btn) btn.disabled = false; }
+      });
+      $('#fontReload')?.addEventListener('click', async () => {
+        this._fontsLoaded = false;
+        await this.fillFontSelect(true);
+        await this.paintFontLook();
+        toast(T('字体列表已刷新'));
+      });
     },
 
     toggleSetting(key) {
@@ -506,31 +1010,98 @@
       if (!global.Native || !Native.available) return { ok: false, error: 'web' };
       const sys = (sc && sc.system) || (sc && sc.snap && sc.snap.system) || {};
       const s = Store.state.settings;
-      const out = {};
-      try {
-        /* 1) 系统明暗主题 */
-        const theme = sys.winTheme || s.winTheme || 'auto';
-        if (theme === 'light' || theme === 'dark') out.theme = await Native.applyWinTheme(theme);
-        /* 2) 系统强调色 + DWM 着色 */
-        const accent = sys.accent || s.accent;
-        if (accent && (sys.winAccent === 'app' || s.winAccent === 'app')) {
-          out.accent = await Native.applyWinAccent(accent);
-        }
-        /* 3) 透明效果（任务栏/开始菜单材质前置条件） */
-        out.transparency = await Native.enableTransparency();
-        /* 4) 任务栏材质 + 布局（对齐/图标大小/搜索框/小组件/任务视图/合并） */
-        out.taskbar = await Native.applyTaskbar();
-        out.layout = await Native.applyLayout({ quiet: true });
-        /* 5) 开始菜单（皮肤 / 材质 / 明暗 / 强调色 / 推荐区） */
-        out.menu = await Native.applyStartMenuAll({ quiet: true });
-        /* 6) 右键样式（win11 新式 / win10 经典） */
-        out.ctx = await Native.applyContextMenu();
-        /* 7) 桌面图标大小 */
-        out.icons = await Native.applyDesktopIcons();
-      } catch (e) {
-        return { ok: false, error: String(e && e.message || e), ...out };
+      const out = { steps: [], failed: [] };
+      const step = async (name, fn) => {
+        try {
+          const r = await fn();
+          if (r && r.ok === false) out.failed.push(name); else out.steps.push(name);
+          return r;
+        } catch (e) { out.failed.push(name); return null; }
+      };
+      const theme = (sys.winTheme === 'light' || sys.winTheme === 'dark')
+        ? sys.winTheme : ((s.winTheme === 'light' || s.winTheme === 'dark') ? s.winTheme : 'auto');
+      const accent = sys.accent || s.accent;
+      /* 1) 系统明暗（开始菜单 / 任务栏 / 应用窗口一起切） */
+      if (theme !== 'auto') await step('theme', () => Native.applyWinTheme(theme));
+      /* 2) 系统强调色（开始菜单高亮、标题栏着色都吃它） */
+      if (accent && (sys.winAccent === 'app' || s.winAccent === 'app')) {
+        await step('accent', () => Native.applyWinAccent(accent));
       }
-      return { ok: true, ...out };
+      /* 3) 透明效果（任务栏 / 开始菜单材质前置） */
+      await step('transparency', () => Native.enableTransparency());
+      /* 4) 标题栏 / 窗口边框随强调色着色（ColorPrevalence） */
+      const cp = sys.colorPrev == null ? 1 : (sys.colorPrev ? 1 : 0);
+      await step('colorprev', () => Native.applyColorPrev(!!cp));
+      s.winColorPrev = cp;
+      /* 5) 已经打开的窗口立刻换明暗 + 标题栏颜色（DwmSetWindowAttribute） */
+      const cap = /^#[0-9a-fA-F]{6}$/.test(String(sys.caption || '')) ? sys.caption : '';
+      await step('dwm', () => Native.refreshDwmWindows({ mode: theme === 'auto' ? '' : theme, caption: cap }));
+      /* 6) 桌面壁纸 */
+      let wallOk = false;
+      if (sys.wall) {
+        const w = await step('wallpaper', () => Native.applySchemeWallpaper(sys.wall));
+        wallOk = !!(w && w.ok !== false);
+        if (wallOk) s.activeWall = sys.wall;
+      }
+      /* 7) 任务栏：材质 / 全透明 / 对齐 / 图标大小 / 搜索 / 合并 */
+      await step('taskbar', () => Native.applyTaskbar(true));
+      await step('layout', () => Native.applyLayout({ quiet: true }));
+      /* 8) 开始菜单（材质 / 明暗 / 强调色 / 推荐区） */
+      await step('menu', () => Native.applyStartMenuAll({ quiet: true }));
+      /* 9) 右键样式（Win11 新式 / Win10 经典） */
+      await step('ctx', () => Native.applyContextMenu());
+      /* 10) 桌面图标：整套样式（大小 / 间距 / 自动排列 / 扩展名 / 显隐）
+             + 兼容旧的单个开关（winExt 等，来自 settings） */
+      await step('icons', () => Native.applyDesktopIcons());
+      const desk = sys.desk || {};
+      if (desk.size || desk.spacing || desk.hideExt !== undefined || desk.autoArrange !== undefined) {
+        await step('deskstyle', () => Native.applyDeskStyle({
+          size: desk.size || s.iconSize || 'medium',
+          spacing: desk.spacing || s.deskSpacing || 'standard',
+          autoArrange: desk.autoArrange !== undefined ? !!desk.autoArrange : !!s.winAutoArrange,
+          hideExt: desk.hideExt !== undefined ? !!desk.hideExt : s.winExt === false,
+          hideIcons: desk.hideIcons !== undefined ? !!desk.hideIcons : !!s.winHideIcons
+        }));
+      }
+      /* 10.5) v1.0.21 图标美化：快捷方式箭头（去 / 恢复）+ 统一外形重绘（或还原原图标） */
+      if (sys.icons) {
+        const ic = sys.icons;
+        await step('icon-arrow', () => Native.applyIconArrow(ic.arrow === 'off'));
+        if (ic.shape && ic.shape !== 'original') {
+          await step('icon-redraw', () => Native.applyIconRedraw({
+            shape: ic.shape, plate: ic.plate || 'auto',
+            fit: ic.fit || 'standard', accent: s.accent || '#0A84FF'
+          }));
+        } else {
+          await step('icon-restore', () => Native.restoreIconRedraw());
+        }
+      }
+      /* 10.6) v1.0.21 字体美化：Windows 界面字体 / 字号 / 平滑 */
+      if (sys.font) {
+        const ft = sys.font;
+        await step('font', () => Native.applyFont({
+          family: ft.family || 'system',
+          size: ft.size || 'standard',
+          smooth: ft.smooth || 'cleartype'
+        }));
+      }
+      /* 11) 重启资源管理器：右键样式 / 图标大小与间距 / 任务栏全透明 / Dock 按钮只显示图标
+             要重启后才彻底生效。重启前任务栏和已开窗口已经更新过，所以等待期间桌面不会「没变化」；
+             重启完再把常驻的透明任务栏 / 开始菜单监听重挂一次。 */
+      if (sys.restart !== false) {
+        const rr = await step('explorer', () => Native.restartExplorer());
+        if (rr && rr.ok !== false) {
+          await new Promise(r => setTimeout(r, 900));
+          await step('taskbar-re', () => Native.applyTaskbar(true));
+          await step('menu-re', () => Native.applyStartMenuAll({ quiet: true }));
+          await step('dwm-re', () => Native.refreshDwmWindows({ mode: theme === 'auto' ? '' : theme, caption: cap }));
+        }
+      }
+      Store.save();
+      out.wallOk = wallOk;
+      out.ok = out.steps.length > 0 && (out.failed.length === 0 || out.failed.filter(k => k !== 'menu' && k !== 'ctx').length === 0);
+      if (out.failed.includes('theme') && out.failed.includes('taskbar') && out.failed.includes('wallpaper')) out.ok = false;
+      return out;
     },
 
     /** 把「同步到 Windows」页的设置写给系统：明暗 / 强调色 / 透明效果。
@@ -561,30 +1132,80 @@
       cur.innerHTML = `<div class="scheme-now">
         <svg class="ic"><use href="#i-palette"/></svg>
         <div><b>${activeSc ? this.esc(activeSc.name) : T('未使用方案')}</b>
-        <small>${activeSc ? T('当前方案') : T('把当前外观保存成一套方案，随时一键切换')}</small></div>
+        <small>${activeSc ? T('当前方案 · 可在下方继续微调后重新存为预设') : T('把当前外观保存成一套方案，随时一键切换')}</small></div>
       </div>`;
       const schemes = Store.state.schemes || [];
-      list.innerHTML = schemes.map(sc => {
+      const card = sc => {
         const snap = sc.snap || {};
         const system = sc.system || (snap.system) || {};
         const themeName = system.winTheme === 'dark' ? T('深色') : (system.winTheme === 'light' ? T('浅色') : '');
         const shell = system.shell || {};
-        const dockName = shell.lnSkin === 'glass' ? T('玻璃Dock') : (shell.lnSkin === 'classic' ? T('经典Dock') : '');
-        const chips = [themeName, T('任务栏'), T('开始菜单'), dockName].filter(Boolean);
-        const thumbKey = sc.id === 'sch-macos' ? 'macos' : (snap.preset || 'mac');
-        return `<div class="scheme-card${sc.id === active ? ' on' : ''}" data-scheme="${this.esc(sc.id)}">
-          <div class="scheme-thumb sch-${this.esc(thumbKey)}"><span></span><span></span><span></span></div>
+        const dockName = shell.lnSkin === 'glass' ? T('玻璃Dock') : (shell.lnSkin === 'classic' ? T('经典Dock') : (shell.lnSkin === 'min' ? T('极简条') : ''));
+        const wallKey = system.wall || '';
+        const wallName = WALL_NAME[wallKey] ? T(WALL_NAME[wallKey]) : '';
+        const cp = system.colorPrev == null ? true : !!system.colorPrev;
+        /* Dock 栏已打开应用的图标展示：仅图标 / 挤满才合并 / 图标+标题（长条） */
+        const dockMode = shell.merge === 'never' ? T('图标+标题')
+          : (shell.merge === 'whenfull' ? T('挤满才合并') : T('仅图标'));
+        const dockChip = dockName ? dockName + '·' + dockMode : T('Dock') + '·' + dockMode;
+        /* 桌面图标：大小 + 间距 */
+        const desk = system.desk || {};
+        const deskChip = (desk.size || desk.spacing)
+          ? T('桌面图标') + (desk.size === 'large' ? T('大') : (desk.size === 'small' ? T('小') : T('中'))) + '·' +
+            (desk.spacing === 'wide' ? T('宽间距') : (desk.spacing === 'compact' ? T('紧凑') : T('标准间距')))
+          : '';
+        /* v1.0.21：图标美化（去箭头 / 统一外形）与字体美化 */
+        const ic = system.icons || {};
+        const shapeKey = ic.shape && ic.shape !== 'original' ? ic.shape : '';
+        const iconChip = (ic.arrow === 'off' || shapeKey)
+          ? T('图标') + (ic.arrow === 'off' ? T('去箭头') : '') +
+            (shapeKey ? (ic.arrow === 'off' ? '·' : '') + T(ICON_SHAPE_NAME[shapeKey] || shapeKey) : '')
+          : '';
+        const ft = system.font || {};
+        const fontChip = (ft.family && ft.family !== 'system')
+          ? T('字体') + ' ' + ft.family + (ft.size && ft.size !== 'standard' ? '·' + T(FONT_SIZE_NAME[ft.size] || ft.size) : '')
+          : '';
+        /* v1.0.21：磁贴统一风格 */
+        const tsKey = snap.tileStyle || 'glass';
+        const tileChip = T('磁贴') + T(TILE_STYLE_NAME[tsKey] || tsKey);
+        const chips = [themeName, wallName, dockChip, deskChip, iconChip, fontChip, tileChip, cp ? T('标题栏着色') : T('原色标题栏')].filter(Boolean);
+        const presetKey = ['mac', 'win', 'min', 'neon'].includes(snap.preset) ? snap.preset : 'mac';
+        const hasWall = WALL_FILES.includes(wallKey);
+        const thumbClass = hasWall ? 'isthumb' : ('sch-' + presetKey);
+        const thumbStyle = hasWall ? ` style="background:url('assets/schemes/wall-${wallKey}.jpg') center/cover no-repeat"` : '';
+        const isMac = MAC_FAMILY.includes(sc.id);
+        const busy = this._applyingScheme === sc.id;
+        return `<div class="scheme-card${sc.id === active ? ' on' : ''}${busy ? ' applying' : ''}" data-scheme="${this.esc(sc.id)}">
+          <div class="scheme-thumb ${thumbClass}"${thumbStyle}><span></span><span></span><span></span></div>
           <div class="scheme-info">
-            <b>${this.esc(sc.name)} ${sc.builtin ? `<em>${T('内置方案')}</em>` : ''}</b>
+            <b>${this.esc(sc.name)} ${sc.builtin ? `<em class="${isMac ? 'mac' : ''}">${T(isMac ? '仿 macOS' : '内置方案')}</em>` : `<em>${T('我的预设')}</em>`}</b>
             <small>${chips.map(c => this.esc(c)).join(' · ')}</small>
           </div>
           <div class="scheme-acts">
-            <button class="ghost-btn" data-sch-apply="${this.esc(sc.id)}">${T('切换到此方案')}</button>
+            <button class="ghost-btn" data-sch-apply="${this.esc(sc.id)}"${busy ? ' disabled' : ''}>${busy ? T('正在应用…') : T('一键应用')}</button>
             <button class="icon-btn" data-sch-rename="${this.esc(sc.id)}" title="${T('重命名')}"><svg class="ic"><use href="#i-note"/></svg></button>
             ${!sc.builtin ? `<button class="icon-btn" data-sch-del="${this.esc(sc.id)}" title="${T('删除')}"><svg class="ic"><use href="#i-trash"/></svg></button>` : ''}
           </div>
         </div>`;
-      }).join('');
+      };
+      const macs = MAC_FAMILY.map(id => schemes.find(s => s.id === id)).filter(Boolean);
+      const classics = schemes.filter(s => s.builtin && !MAC_FAMILY.includes(s.id));
+      const custom = schemes.filter(s => !s.builtin);
+      const html = [];
+      if (macs.length) {
+        html.push(`<div class="scheme-group">${T('仿 macOS · Mac 家族')}<em>${T('五套 Dock 形态，一键切换')}</em></div>`);
+        html.push(macs.map(card).join(''));
+      }
+      if (classics.length) {
+        html.push(`<div class="scheme-group">${T('经典风格')}<em>${T('原生圆角 / 夜色霓虹')}</em></div>`);
+        html.push(classics.map(card).join(''));
+      }
+      if (custom.length) {
+        html.push(`<div class="scheme-group">${T('我的预设')}<em>${custom.length} ${T('套')}</em></div>`);
+        html.push(custom.map(card).join(''));
+      }
+      if (!html.length) html.push(`<p class="muted">${T('还没有预设：在上方输入名称，把当前全部设置添加为预设。')}</p>`);
+      list.innerHTML = html.join('');
     },
 
     esc(s) {
@@ -611,9 +1232,11 @@
             const data = JSON.parse(await f.text());
             const sc = data.scheme || data;
             if (!sc || !sc.snap) throw new Error('bad');
+            const system = sc.system || (sc.snap && sc.snap.system) || undefined;
             Store.state.schemes.push({
-              id: 'sch-' + Date.now().toString(36), name: sc.name || T('导入的方案'),
-              builtin: false, at: Date.now(), snap: sc.snap
+              id: 'sch-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+              name: sc.name || T('导入的方案'),
+              builtin: false, at: Date.now(), snap: sc.snap, system
             });
             Store.save(); this.paintSchemes(); toast(T('方案已导入'));
           } catch (e) { toast(T('方案已导入') + ' · 格式错误', 'warn'); }
@@ -628,18 +1251,42 @@
         toast(T('导出方案'));
       });
       const list = $('#schemeList');
+      $('#schemeWallRestore')?.addEventListener('click', async () => {
+        if (!global.Native || !Native.available) return toast(T('仅桌面版可用'), 'warn');
+        const r = await Native.applySchemeWallpaper('restore');
+        if (r && r.ok && r.restored) {
+          Store.state.settings.activeWall = '';
+          Store.save(); this.paintSchemes();
+          toast(T('已恢复原来的 Windows 壁纸'));
+        } else if (r && r.ok) {
+          toast(T('当前壁纸未被本软件改过，无需恢复'));
+        } else {
+          toast(T('恢复壁纸失败') + ((r && r.error) ? ' · ' + r.error : ''), 'warn');
+        }
+      });
       if (list) list.addEventListener('click', async e => {
         const apply = e.target.closest('[data-sch-apply]');
         if (apply) {
+          if (this._applyingScheme) return;
           const sc = Store.getScheme(apply.dataset.schApply);
           if (!sc) return;
+          this._applyingScheme = sc.id;
           Store.applyScheme(sc.id);
           this.applyAll(); this.paintSchemes();
-          /* v1.0.15：方案切换的是整个 Windows 桌面风格，把明暗 / 强调色 /
-             任务栏 / 开始菜单 / 桌面图标 / 右键 / Dock 一起下发到系统。 */
+          toast(T('正在应用方案') + ' · ' + sc.name + ' · ' + T('切换壁纸 / 标题栏 / 任务栏 / 开始菜单 / 右键样式…'));
+          /* 方案切换的是整个 Windows 桌面风格：明暗 / 强调色 / 壁纸 / 标题栏着色 /
+             任务栏 / 开始菜单 / 右键 / 桌面图标一起下发到系统，并重启资源管理器生效。 */
           const sys = await this.applySystemScheme(sc);
-          toast(T('方案已应用') + ' · ' + sc.name +
-            (sys && sys.ok === false && sys.error === 'web' ? T('（当前为网页预览）') : ''));
+          this._applyingScheme = '';
+          this.applyAll(); this.paintSchemes();
+          if (!sys || sys.error === 'web') {
+            toast(T('方案已应用') + ' · ' + sc.name + T('（当前为网页预览，系统项未下发）'));
+          } else if (sys.ok === false) {
+            toast(T('方案已应用') + ' · ' + sc.name + ' · ' + T('部分系统项未生效') +
+              (sys.failed && sys.failed.length ? '：' + sys.failed.join(' / ') : ''), 'warn');
+          } else {
+            toast(T('方案已应用') + ' · ' + sc.name + ' · ' + T('Windows 壁纸、标题栏、任务栏、开始菜单与资源管理器已切换'));
+          }
           if (global.FX) FX.pulse(document.documentElement);
           return;
         }
@@ -937,21 +1584,24 @@
     },
 
     /* ---------------- 设置（设置式主界面：常驻，不弹窗） ---------------- */
-    openSettings(sec = 'tiles') {
-      this.switchSec(sec);
+    openSettings(sec = 'tiles', opts) {
+      this.switchSec(sec, opts);
     },
 
-    switchSec(sec) {
+    switchSec(sec, opts) {
       const TITLE = {
-        tiles: '桌面磁贴', layout: '布局与整理', wall: '壁纸', music: '音乐磁贴',
+        tiles: '桌面磁贴', layout: '布局与整理', wall: '壁纸',
         look: '外观与主题', fx: '动效',
+        tilelook: '磁贴美化', iconlook: '图标美化', fontlook: '字体美化',
         taskbar: '任务栏', startmenu: '开始菜单', icons: '桌面图标',
         ctxmenu: '右键菜单', win: '同步到 Windows',
+        apps: '桌面应用',
         files: '文件与解压', focus: '专注模式', perf: '性能与能力',
-        schemes: '美化方案', plugin: '磁贴包', general: '通用与启动', about: '关于'
+        schemes: '美化方案', general: '通用与启动', about: '关于'
       };
-      /* 1.0.9 之前是 10 个粗分类，老存档里可能存着被拆掉的名字 */
-      const LEGACY = { shell: 'taskbar', system: 'files', dock: 'icons' };
+      /* 1.0.9 之前是 10 个粗分类，老存档里可能存着被拆掉的名字；
+         1.0.18 起「音乐磁贴」并入桌面磁贴、「磁贴包」并入磁贴库 */
+      const LEGACY = { shell: 'taskbar', system: 'files', dock: 'icons', music: 'tiles', plugin: 'tiles' };
       if (LEGACY[sec]) sec = LEGACY[sec];
       const tabs = $$('.set-tab');
       const host = tabs.find(t => t.dataset.sec === sec) || tabs[0];
@@ -959,11 +1609,28 @@
       tabs.forEach(t => t.classList.toggle('active', t === host));
       $$('.sec').forEach(s => { s.hidden = s.dataset.sec !== cur; });
       $('#setTitle').textContent = TITLE[cur] || '设置';
-      $('.set-scroll').scrollTop = 0;
+      /* 首屏还在 0 位：读 scrollTop 会强制整页布局（实测 ~30ms），启动时可跳过 */
+      if (!(opts && opts.deferGallery)) $('.set-scroll').scrollTop = 0;
       if (cur === 'perf') this.renderPerf();
-      if (cur === 'tiles') this.renderTileGallery();
+      if (cur === 'tiles') {
+        if (opts && opts.deferGallery) {
+          /* v1.0.22：首屏先让设置框架上屏，磁贴画廊（14 颗真实磁贴预览，约 40ms）
+             等下一帧空闲再画，不再阻塞窗口首次可见。 */
+          const raf = global.requestAnimationFrame || (cb => setTimeout(cb, 16));
+          raf(() => setTimeout(() => {
+            if (!document.querySelector('.set-tab[data-sec="tiles"]')?.classList.contains('active')) return;
+            this.renderTileGallery();
+          }, 0));
+        } else {
+          this.renderTileGallery();
+        }
+      }
+      if (cur === 'tilelook') this.paintTileLook();
+      if (cur === 'iconlook') this.paintIconLook();
+      if (cur === 'fontlook') this.paintFontLook();
+      if (cur === 'schemes') this.paintSchemes();
+      if (cur === 'apps') this.renderDeskApps();
       if ((cur === 'taskbar' || cur === 'startmenu') && global.Native) Native.probe();
-      if (cur === 'plugin') this.renderPlugin();
       Store.state.settings.lastSec = cur;
       Store.save();
     },
@@ -972,7 +1639,7 @@
     renderTileGallery() {
       const box = $('#tileGallery');
       if (!box || !global.Tiles || !Tiles.DEFS) return;
-      const ORDER = ['weather', 'music', 'calendar', 'note', 'quick', 'sys',
+      const ORDER = ['weather', 'music', 'video', 'calendar', 'note', 'quick', 'sys',
         'trash', 'folder', 'archive', 'toolbox', 'hub', 'ime', 'bigfolder'];
       /* 网格尺寸要和 Desktop 对齐，预览才是等比缩放的真实磁贴 */
       const gpx = n => n * 118 + (n - 1) * 16;
@@ -1036,6 +1703,77 @@
     addTileToDesk(type) {
       if (global.Library && Library.addToDesktop) return Library.addToDesktop(type);
       if (global.Desktop && Desktop.addTile) Desktop.addTile(type, { desk: true });
+    },
+
+    /** v1.0.20：设置 › 桌面应用 —— 把「能放到 Windows 桌面的东西」集中在一处：
+        ① 应用（可直接打开 / 创建桌面图标 / 带磁贴的还能投放磁贴）
+        ② 全部可添加到桌面的磁贴（磁贴库清单 + 导入的磁贴包）
+        ③ Windows 原生系统入口（此电脑 / 回收站 / 网络 …） */
+    renderDeskApps() {
+      const appsBox = $('#deskAppsGrid');
+      const tileBox = $('#deskTileGrid');
+      const sysBox = $('#deskSysGrid');
+      if (!appsBox) return;
+      const esc = s => this.esc(s);
+      const apps = (global.Apps && Array.isArray(Apps.LIST)) ? Apps.LIST : [];
+      appsBox.innerHTML = apps.map(a => {
+        const hasTile = !!(a.tile && global.Tiles && Tiles.DEFS[a.tile]);
+        return `<div class="dapp-card" data-dapp="${esc(a.k)}">
+          <img class="dapp-ic" data-dappimg="${esc(a.k)}" alt="" draggable="false">
+          <div class="dapp-info">
+            <b>${esc(T(a.n))}</b>
+            <small>${esc(T(a.d))}</small>
+          </div>
+          <div class="dapp-acts">
+            <button class="ghost-btn dapp-open" data-dapp-open="${esc(a.k)}">${T('打开')}</button>
+            <button class="ghost-btn" data-dapp-icon="${esc(a.k)}"><svg class="ic"><use href="#i-plus"/></svg>${T('桌面图标')}</button>
+            ${hasTile ? `<button class="ghost-btn" data-dapp-tile="${esc(a.k)}"><svg class="ic"><use href="#i-grid"/></svg>${T('磁贴')}</button>` : ''}
+          </div>
+        </div>`;
+      }).join('');
+      if (global.Apps && Apps.iconPng) {
+        appsBox.querySelectorAll('img[data-dappimg]').forEach(img => {
+          Apps.iconPng(img.dataset.dappimg).then(url => { if (url) img.src = url; });
+        });
+      }
+
+      if (tileBox) {
+        const lib = (global.Library && Array.isArray(Library.LIB)) ? Library.LIB : [];
+        const tiles = lib.filter(x => x.type !== 'syslink');
+        const customs = (Store.state.customTiles || []).map(c => ({
+          type: 'custom', defId: c.id, n: c.name,
+          d: c.desc || `${(c.items || []).length} 个入口 · ${c.author || '本地导入'}`,
+          icon: c.icon || '#i-sparkle', w: c.w || 2, h: c.h || 2
+        }));
+        const all = tiles.concat(customs);
+        tileBox.innerHTML = all.map(x => {
+          const def = global.Tiles && Tiles.DEFS[x.type];
+          const icon = x.icon || (def && def.icon) || '#i-sparkle';
+          const w = x.w || (def && def.w) || 2, h = x.h || (def && def.h) || 2;
+          const n = (Store.state.tiles || []).filter(t => t.type === x.type &&
+            (x.type !== 'custom' || t.def === x.defId) && t.desk === true).length;
+          return `<div class="dapp-tcard">
+            <span class="dapp-tbadge"><svg class="ic"><use href="${esc(icon)}"/></svg></span>
+            <div class="dapp-info">
+              <b>${esc(T(x.n))}${n ? `<em>×${n}</em>` : ''}</b>
+              <small>${esc(T(x.d))}</small>
+            </div>
+            <div class="dapp-acts">
+              <span class="dapp-size">${w}×${h}</span>
+              <button class="ghost-btn" data-dapp-tileadd="${esc(x.type)}" data-def="${esc(x.defId || '')}">${T('添加到桌面')}</button>
+            </div>
+          </div>`;
+        }).join('');
+      }
+
+      if (sysBox) {
+        const sys = ((global.Library && Array.isArray(Library.LIB)) ? Library.LIB : []).filter(x => x.type === 'syslink');
+        sysBox.innerHTML = sys.map(x => `<div class="dapp-scard">
+          <span class="dapp-sic"><svg class="ic"><use href="${esc(x.icon || '#i-link')}"/></svg></span>
+          <div class="dapp-info"><b>${esc(T(x.n))}</b><small>${esc(T(x.d))}</small></div>
+          <button class="ghost-btn" data-dapp-sysadd="${esc(x.entry)}">${T('添加到桌面')}</button>
+        </div>`).join('');
+      }
     },
 
     renderPlugin() {
@@ -1162,6 +1900,11 @@
       $('#tilelib')?.classList.remove('open');
       $('#wswin')?.classList.remove('open');
       $('#fmwin')?.classList.remove('open');
+      if (global.VideoPlayer && typeof VideoPlayer.close === 'function') {
+        try { VideoPlayer.close(); } catch (e) { /* 忽略 */ }
+      } else {
+        $('#vidwin')?.classList.remove('open');
+      }
       UI.closeWin();
     },
 
@@ -1307,6 +2050,9 @@
         Store.save();
         $$('button', g).forEach(x => x.classList.toggle('on', x === b));
         this.applyAll();
+        /* v1.0.21：磁贴统一风格 / 字体设置页的说明与预览要跟着刷新（applyAll 已重画控件与桌面） */
+        if (k === 'tileShadow' || k === 'tileBorder' || k === 'tilePad' || k === 'tileBlur') this.paintTileLook();
+        if (k === 'fontSize' || k === 'fontSmooth' || k === 'uiFont') this.paintFontLook();
         /* Windows 任务栏本体的材质与强度，唯一的入口在「任务栏与开始菜单」；
            这里不再跨区去写 shell.taskbar / shell.tbAlpha —— 两个分区共用一个键
            会互相覆盖，改完一边另一边显示就串了。 */
@@ -1436,6 +2182,9 @@
       /* 美化方案 */
       this.bindSchemes();
 
+      /* v1.0.21：磁贴美化 / 图标美化 / 字体美化 */
+      this.bindLook();
+
       /* 垃圾箱周期：统一走 Trash.setRetention —— 它会按新周期重算
          已进回收站文件的到期时间；在设置里只改设置值的话，
          旧文件的到期时间还停在老周期上，同一个设置两个行为。 */
@@ -1490,6 +2239,10 @@
         Store.save();
         this.paintShell();
         this.applyShell(k);
+        if (k === 'merge') {
+          const lv = { always: '仅图标', whenfull: '挤满才合并', never: '图标 + 标题' }[b.dataset.v] || b.dataset.v;
+          toast('任务栏按钮：' + lv + ' · 重启资源管理器后生效');
+        }
       }));
 
       $$('[data-shell-toggle]').forEach(sw => sw.addEventListener('click', () => {
@@ -1746,28 +2499,117 @@
         window.InfiniteDeskBridge.panel.hide();
       });
 
-      /* 小组件：只显示状态（宿主窗口同样随磁贴自动开关，没有手动开关） */
+      /* Windows 11 小组件板：勾选要发布的小组件 → 主进程写共享 JSON，
+         由随包分发的 MSIX 原生提供程序（native/widget-provider）读取并渲染。 */
       {
-        const supported = !!(global.Widget && Widget.supported);
-        const paintWidget = () => {
-          const n = (Store.state.tiles || []).filter(t => t.widget === true).length;
-          const t = $('#widgetTitle');
-          const h = $('#widgetHint');
-          if (!t || !h) return;
-          if (!supported) {
-            t.textContent = I18N.t('浏览器里只能看效果');
-            h.textContent = I18N.t('桌面版会把磁贴挂到任务栏最左侧的小组件按钮上方；网页里只保存设置');
+        const B = window.InfiniteDeskBridge;
+        const api = B && B.widgetBoard ? B.widgetBoard : null;
+        const SET_KEY = 'wboard';
+
+        /* 可发布的小组件目录（与 native/widget-provider/Cards.cs 的 CardDef 一致） */
+        const CATALOG = [
+          { key: 'clock', name: '时钟天气', desc: '实时天气 + 当前时间' },
+          { key: 'sys', name: '系统监控', desc: 'CPU 与内存占用' },
+          { key: 'calendar', name: '日历', desc: '当月月历' },
+          { key: 'note', name: '便签', desc: '第一条便签' },
+          { key: 'notes', name: '便签墙', desc: '最多五条便签' },
+          { key: 'music', name: '音乐', desc: '当前播放的曲目' },
+          { key: 'quick', name: '快捷开关', desc: '常用开关的当前状态' }
+        ];
+
+        const getSel = () => {
+          const v = (Store.state.settings || {})[SET_KEY];
+          /* 没设置过时默认全选：提供程序把「从未设置」当作全部启用 */
+          return Array.isArray(v) ? v.slice() : CATALOG.map(c => c.key);
+        };
+        const setSel = list => {
+          Store.state.settings[SET_KEY] = list;
+          Store.save();
+        };
+
+        const statusEl = $('#wboardStatus');
+        const setStatus = txt => {
+          const el = statusEl;
+          if (!el) return;
+          el.textContent = txt;
+        };
+
+        const paintList = () => {
+          const box = $('#wboardList');
+          if (!box) return;
+          const sel = getSel();
+          box.innerHTML = CATALOG.map(c => `
+            <label class="wb-item">
+              <input type="checkbox" data-wb="${c.key}" ${sel.includes(c.key) ? 'checked' : ''}>
+              <span><b>${c.name}</b><small>${c.desc}</small></span>
+            </label>`).join('');
+        };
+
+        const paintStatus = (st) => {
+          if (!st) return;
+          if (!api) {
+            setStatus(I18N.t('小组件板需要桌面版'));
             return;
           }
-          t.textContent = n > 0
-            ? I18N.t('已有 ') + n + I18N.t(' 颗磁贴在小组件里')
-            : I18N.t('还没有磁贴加入小组件');
-          h.textContent = n > 0
-            ? I18N.t('鼠标压到任务栏最左侧的小组件按钮上，面板就会在按钮正上方弹出；移开自动收起。')
-            : I18N.t('在磁贴右上角的小点里选「加入小组件」，它就会挂到任务栏最左侧的小组件按钮上方。与「放到 Windows 桌面」互斥。');
+          if (!st.ok) {
+            setStatus(I18N.t('数据通道未启动'));
+            return;
+          }
+          /* 数据文件多久没更新了：提供程序读的就是它 */
+          let extra = '';
+          if (st.written && st.ageMs >= 0) {
+            const sec = Math.round(st.ageMs / 1000);
+            extra = I18N.t(' · 数据已同步') + (sec < 5 ? '' : ' ' + sec + I18N.t(' 秒前'));
+          }
+          /* 提供程序是否随当前安装形态就位 */
+          const where = st.packaged
+            ? I18N.t(' · MSIX 已安装')
+            : (st.providerPresent ? I18N.t(' · 提供程序就位') : I18N.t(' · 需 MSIX 安装后生效'));
+          setStatus(I18N.t('数据通道运行中，已发布 ') + getSel().length
+            + I18N.t(' 个小组件') + where + extra);
         };
-        paintWidget();
-        if (global.Widget) Widget.repaint = paintWidget;
+
+        if (!api) {
+          setStatus(I18N.t('小组件板需要桌面版'));
+        } else {
+          paintList();
+          api.status().then(paintStatus).catch(() => {});
+
+          /* 勾选变化：存下来并立即同步给提供程序 */
+          $('#wboardList')?.addEventListener('change', e => {
+            const cb = e.target.closest('input[data-wb]');
+            if (!cb) return;
+            const sel = getSel();
+            const k = cb.dataset.wb;
+            const i = sel.indexOf(k);
+            if (cb.checked && i < 0) sel.push(k);
+            else if (!cb.checked && i >= 0) sel.splice(i, 1);
+            setSel(sel);
+            api.start(sel).then(paintStatus).catch(() => {});
+            /* 立刻把当前数据推一份过去 */
+            if (global.WidgetFeed) WidgetFeed.push(sel);
+          });
+
+          $('#wboardInstall')?.addEventListener('click', async () => {
+            const sel = getSel();
+            if (!sel.length) return toast(I18N.t('先勾选要发布的小组件'), 'warn');
+            const st = await api.start(sel);
+            paintStatus(st);
+            /* 立刻把当前数据推一份过去，不等定时器 */
+            if (global.WidgetFeed) WidgetFeed.push(sel);
+            toast(I18N.t('已同步；首次使用请用 MSIX 包安装，再按 Win+W 在「添加小组件」里找到 InfiniteDesk'));
+          });
+
+          $('#wboardOpen')?.addEventListener('click', async () => {
+            await api.openBoard();
+          });
+
+          $('#wboardStop')?.addEventListener('click', async () => {
+            const st = await api.stop();
+            paintStatus(st);
+            toast(I18N.t('数据通道已停止'));
+          });
+        }
       }
 
       /* 动效 */
@@ -1880,7 +2722,6 @@
           else if (k === 'library') { Library.open(); }
           else if (k === 'import') { TileImport.open(); }
           else if (k === 'workspace') { Workspace.open(); }
-          else if (k === 'onboard') { Onboard.open(); }
           else if (k === 'fullscreen') toggleImmersive();
           else if (k === 'pc') this.openPC();
           else if (k === 'zip') { const el = document.querySelector('.tile[data-id="archive"]'); el && el.scrollIntoView({ block: 'center' }); this.focusTile('archive'); }
@@ -1890,6 +2731,34 @@
         if (c) { $('#' + c.dataset.close)?.classList.remove('open'); return; }
         const t = e.target.closest('[data-toast]');
         if (t) toast(t.dataset.toast);
+      });
+
+      /* 设置 › 桌面应用：打开 / 桌面图标 / 磁贴 / 磁贴添加到桌面 / 系统入口 */
+      document.addEventListener('click', e => {
+        const open = e.target.closest('[data-dapp-open]');
+        if (open && global.Apps) { Apps.open(open.dataset.dappOpen); return; }
+        const dicon = e.target.closest('[data-dapp-icon]');
+        if (dicon && global.Apps) { Apps.addDesktopIcon(dicon.dataset.dappIcon); return; }
+        const dtile = e.target.closest('[data-dapp-tile]');
+        if (dtile && global.Apps) {
+          const a = Apps.find(dtile.dataset.dappTile);
+          if (a && a.tile && global.Library) Library.addToDesktop(a.tile);
+          return;
+        }
+        const tadd = e.target.closest('[data-dapp-tileadd]');
+        if (tadd && global.Library) {
+          const ty = tadd.dataset.dappTileadd;
+          Library.addToDesktop(ty === 'custom' ? 'custom' : ty, tadd.dataset.def || '').then(() => {
+            if ($('#deskAppsGrid') && Store.state.settings.lastSec === 'apps') this.renderDeskApps();
+          });
+          return;
+        }
+        const sadd = e.target.closest('[data-dapp-sysadd]');
+        if (sadd && global.SystemEntries) {
+          SystemEntries.tile(sadd.dataset.dappSysadd).then(() => {
+            if ($('#deskAppsGrid') && Store.state.settings.lastSec === 'apps') this.renderDeskApps();
+          });
+        }
       });
 
       document.addEventListener('keydown', e => {

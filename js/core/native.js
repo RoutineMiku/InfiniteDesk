@@ -11,6 +11,8 @@
   const B = global.InfiniteDeskBridge;
   const native = B && B.taskbar && B.shell ? B : null;
   const smBridge = B && typeof B.startmenu === 'function' ? B.startmenu : null;
+  /* v1.0.21：图标美化 / 字体美化（系统级，需桌面版） */
+  const lookBridge = B && B.system && typeof B.system.icons === 'function' && typeof B.system.fonts === 'function' ? B.system : null;
 
   const LAYOUT_KEYS = [
     ['align', 'TaskbarAl'],
@@ -348,6 +350,26 @@
       return enqueue(() => native.shell({ action: 'batch', values: pairs.join(';') }));
     },
 
+    /** v1.0.20：桌面图标整套样式（大小 / 间距 / 自动排列 / 隐藏扩展名 / 隐藏图标）。
+        spacing：compact 60px · standard 75px（系统默认）· wide 100×90px；
+        hideExt=true 表示隐藏扩展名（HideFileExt=1）。方案应用与「桌面图标」页共用。 */
+    applyDeskStyle(desk = {}, { quiet = true } = {}) {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      const d = desk || {};
+      const size = ['large', 'medium', 'small'].includes(d.size) ? d.size : 'medium';
+      const spacing = ['compact', 'standard', 'wide'].includes(d.spacing) ? d.spacing : 'standard';
+      const pairs = [`size=${size}`, `spacing=${spacing}`];
+      if (d.autoArrange !== undefined) pairs.push(`arrange=${d.autoArrange ? 1 : 0}`);
+      if (d.hideExt !== undefined) pairs.push(`ext=${d.hideExt ? 1 : 0}`);
+      if (d.hideIcons !== undefined) pairs.push(`icons=${d.hideIcons ? 1 : 0}`);
+      return enqueue(() => native.shell({ action: 'deskstyle', values: pairs.join(';') }));
+    },
+
+    restoreDeskStyle() {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      return enqueue(() => native.shell({ action: 'deskstylerestore' }));
+    },
+
     /** 一次性同步全部设置（启动、切换方案、改开关后调用） */
     async apply({ quiet = true, layout = true, menu = true } = {}) {
       if (!native) return { ok: false, error: 'web' };
@@ -423,9 +445,16 @@
 
     async restartExplorer() {
       if (!native) return { ok: false, error: 'web' };
+      /* shell.ps1 会等新的 explorer / 任务栏窗口起来后再返回（最多约 12 秒） */
       const r = await native.shell({ action: 'restart' });
-      setTimeout(() => this.probe(), 2500);
-      return r;
+      /* explorer 重启后 tap.dll 注入与开始菜单监听都会丢，缓存清零以便重挂 */
+      this._tbClear = false;
+      this._tbWatching = false;
+      this._tbWatchKey = null;
+      this._watching = false;
+      this._watchKey = null;
+      setTimeout(() => this.probe(), 1200);
+      return r || { ok: true, restarted: true };
     },
 
     async forceTransparency() {
@@ -459,6 +488,87 @@
       return enqueue(() => native.shell({ action: 'transparency' }));
     },
 
+    /* ---------- v1.0.19：整机风格（标题栏着色 / DWM 即时重绘 / 壁纸 / 可靠重启） ---------- */
+    /** 标题栏和窗口边框是否随强调色着色（ColorPrevalence） */
+    applyColorPrev(on) {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      return enqueue(() => native.shell({ action: 'colorprev', on: !!on }));
+    },
+
+    /** 让已经打开的所有窗口立刻换明暗 / 标题栏颜色（DwmSetWindowAttribute） */
+    refreshDwmWindows({ mode, caption } = {}) {
+      if (!native) return Promise.resolve({ ok: false, error: 'web' });
+      const o = { action: 'dwm' };
+      if (mode === 'light' || mode === 'dark') o.mode = mode;
+      if (/^#[0-9a-fA-F]{6}$/.test(String(caption || ''))) o.caption = String(caption);
+      return enqueue(() => native.shell(o));
+    },
+
+    /** 美化方案壁纸：key = mac | win | neon | macos，'restore' 还原原壁纸 */
+    applySchemeWallpaper(key) {
+      const sys = B && B.system;
+      if (!sys || typeof sys.setWallpaper !== 'function') return Promise.resolve({ ok: false, error: 'web' });
+      if (key === 'restore' || key === 'original') return sys.setWallpaper({ restore: true });
+      return sys.setWallpaper({ key });
+    },
+
+    restoreWallpaper() {
+      return this.applySchemeWallpaper('restore');
+    },
+
+    /* ---------- v1.0.21：图标美化 / 字体美化 ---------- */
+    /** 图标美化桥是否可用（桌面版才有） */
+    get canLook() { return !!lookBridge && !!native; },
+
+    /** 读取图标美化现状：{arrow:'keep'|'off', redrawn, shape, plate, fit} */
+    async getIconLook() {
+      if (!lookBridge || !native) return { ok: false, error: 'web' };
+      return lookBridge.icons({ action: 'state' });
+    },
+
+    /** 快捷方式箭头：off=true 去掉，false 还原 */
+    applyIconArrow(off) {
+      if (!lookBridge || !native) return Promise.resolve({ ok: false, error: 'web' });
+      return lookBridge.icons({ action: 'arrow', remove: off === true });
+    },
+
+    /** 统一重绘桌面快捷方式图标：{shape, plate, fit, accent} */
+    applyIconRedraw(opts = {}) {
+      if (!lookBridge || !native) return Promise.resolve({ ok: false, error: 'web' });
+      const o = {
+        action: 'redraw',
+        shape: opts.shape || 'rounded',
+        plate: opts.plate || 'auto',
+        fit: opts.fit || 'standard',
+        accent: opts.accent || Store.state.settings.accent || '#0A84FF'
+      };
+      return lookBridge.icons(o);
+    },
+
+    /** 还原重绘过的快捷方式图标（恢复成原来的 IconLocation） */
+    restoreIconRedraw() {
+      if (!lookBridge || !native) return Promise.resolve({ ok: false, error: 'web' });
+      return lookBridge.icons({ action: 'restore' });
+    },
+
+    /** 字体列表 / 现状 / 应用 / 还原 */
+    async listFonts() {
+      if (!lookBridge || !native) return { ok: false, error: 'web', fonts: [] };
+      return lookBridge.fonts({ action: 'list' });
+    },
+    async getFontState() {
+      if (!lookBridge || !native) return { ok: false, error: 'web' };
+      return lookBridge.fonts({ action: 'state' });
+    },
+    applyFont({ family, size, smooth } = {}) {
+      if (!lookBridge || !native) return Promise.resolve({ ok: false, error: 'web' });
+      return lookBridge.fonts({ action: 'apply', family: family || 'system', size: size || 'standard', smooth: smooth || 'cleartype' });
+    },
+    restoreFont() {
+      if (!lookBridge || !native) return Promise.resolve({ ok: false, error: 'web' });
+      return lookBridge.fonts({ action: 'restore' });
+    },
+
     /** 系统透明效果开关：关掉就是回到 Windows 默认 */
     setTransparency(on) {
       if (!native) return Promise.resolve({ ok: false, error: 'web' });
@@ -481,9 +591,12 @@
       const r = await native.shell({ action: 'reset' });
       /* 任务栏材质：连强调色一起还原成系统原本的值 */
       await enqueue(() => native.taskbar({ action: 'reset' }));
+      /* 壁纸还原成第一次换方案之前的原壁纸 */
+      try { await this.restoreWallpaper(); } catch (e) { /* 忽略 */ }
       this._tbClear = false;
       this.shell()._applied = false;
       this.shell().taskbar = 'off';
+      Store.state.settings.activeWall = '';
       Store.save();
       return r;
     },

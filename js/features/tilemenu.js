@@ -7,17 +7,23 @@
   const { $, toast } = UI;
 
   const TITLE = {
-    weather: '时钟天气', music: '音乐', trash: '垃圾箱', archive: '解压缩',
+    weather: '时钟天气', music: '音乐', video: '视频播放', trash: '垃圾箱', archive: '解压缩',
     folder: '文件夹', bigfolder: '大文件夹展板', sys: '系统监控', note: '便签',
     calendar: '日历', quick: '快捷开关', hub: '聚合', toolbox: '实用工具箱',
-    custom: '导入磁贴', syslink: '系统入口', ime: '输入法切换'
+    custom: '导入磁贴', syslink: '系统入口', ime: '输入法切换', vpn: '网络 VPN'
   };
   const ICON = {
-    weather: '#i-sun', music: '#i-music', trash: '#i-trash', archive: '#i-archive',
+    weather: '#i-sun', music: '#i-music', video: '#i-video', trash: '#i-trash', archive: '#i-archive',
     folder: '#i-folder', sys: '#i-cpu', note: '#i-note',
     calendar: '#i-cal', quick: '#i-bolt', hub: '#i-grid', toolbox: '#i-tool',
-    custom: '#i-sparkle', syslink: '#i-drive', bigfolder: '#i-folder', ime: '#i-keyboard'
+    custom: '#i-sparkle', syslink: '#i-drive', bigfolder: '#i-folder', ime: '#i-keyboard',
+    vpn: '#i-shield'
   };
+
+  /* 磁贴名会进 innerHTML，文件名里可能有 < & 等字符 —— 先转义再拼 */
+  const tpEsc = s => String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
   const seg = (name, value, opts) => `<div class="tp-seg">${opts.map(o =>
     `<button class="${String(o.v) === String(value) ? 'on' : ''}" data-tp="${name}" data-v="${o.v}">${o.n}</button>`
@@ -98,7 +104,7 @@
         /* 快速设置：只展示与本磁贴直接相关的快捷项 + 两个出口 */
         el.innerHTML = `
           <div class="tp-head">
-            <span class="tp-title"><svg class="ic"><use href="${ICON[t.type]}"/></svg>${title}<small class="tp-quick-tag">快速设置</small></span>
+            <span class="tp-title"><svg class="ic"><use href="${ICON[t.type] || '#i-sparkle'}"/></svg>${title || t.type}<small class="tp-quick-tag">快速设置</small></span>
             <button class="icon-btn" data-tp="close"><svg class="ic"><use href="#i-close"/></svg></button>
           </div>
           <div class="tp-body">
@@ -112,18 +118,26 @@
         return;
       }
 
+      const curSize = `${t.w}x${t.h}`;
+      const sizeOpts = [
+        { v: '1x1', n: '1×1' }, { v: '2x1', n: '2×1' }, { v: '2x2', n: '2×2' },
+        { v: '2x3', n: '2×3' }, { v: '3x2', n: '3×2' }, { v: '3x3', n: '3×3' }, { v: '4x3', n: '4×3' }
+      ];
+      if (!sizeOpts.some(o => o.v === curSize)) sizeOpts.unshift({ v: curSize, n: curSize.replace('x', '×') });
       el.innerHTML = `
         <div class="tp-head">
-          <span class="tp-title"><svg class="ic"><use href="${ICON[t.type]}"/></svg>${title}</span>
+          <span class="tp-title"><svg class="ic"><use href="${ICON[t.type] || '#i-sparkle'}"/></svg>${title || t.type}</span>
           <button class="icon-btn" data-tp="close"><svg class="ic"><use href="#i-close"/></svg></button>
         </div>
         <div class="tp-body">
           ${this.specific(t, s)}
           <div class="tp-divider"></div>
           ${row('磁贴样式', seg('variant', cur, variants.map(v => ({ v, n: VARIANT_NAME[v] || v }))))}
-          ${row('尺寸', seg('size', `${t.w}x${t.h}`, [
-            { v: '1x1', n: '1×1' }, { v: '2x1', n: '2×1' }, { v: '2x2', n: '2×2' }, { v: '2x3', n: '2×3' }
-          ]))}
+          ${row('尺寸', seg('size', curSize, sizeOpts), '也可以在右下角直接拖拽缩放')}
+          ${row('对齐', acts([
+            { k: 'alignGrid', n: '对齐到网格' },
+            { k: 'centerTile', n: '水平居中' }
+          ]), '拖拽时会自动吸附到网格和其他磁贴边缘')}
           ${row('入场动画', seg('fxEnter', t.fxEnter || 'global', [
             { v: 'global', n: '跟随全局' }, { v: 'rise', n: '上浮' },
             { v: 'pop', n: '弹出' }, { v: 'fade', n: '淡入' }, { v: 'flip', n: '翻转' }
@@ -136,7 +150,6 @@
         </div>
         <div class="tp-foot">
           <button class="tp-act" data-tp="desk">${t.desk ? '从 Windows 桌面移除' : '放到 Windows 桌面'}</button>
-          <button class="tp-act" data-tp="widget">${t.widget ? '移出小组件' : '加入小组件'}</button>
           <button class="tp-act" data-tp="deskicon">创建桌面图标</button>
           <button class="tp-act" data-tp="capsule">${t.capsule ? '展开成磁贴' : '收成胶囊'}</button>
           <button class="tp-remove" data-tp="remove">移除磁贴</button>
@@ -183,14 +196,22 @@
         img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
       });
 
-      /* 目标：文件夹/此电脑类磁贴指向真实位置，其它指向应用自身入口 */
+      /* 目标：文件夹/此电脑类磁贴指向真实位置；软件功能入口指向 InfiniteDesk
+         的对应窗格（--popup=video 等）；其余落到应用主界面 */
       let target = '';
+      let app = '';
       if (t.type === 'folder' && t.path) target = t.path;
       if (t.type === 'syslink') {
         const map = { pc: '', downloads: 'shell:Downloads', documents: 'shell:Personal' };
         target = map[t.entry || 'pc'] || '';
       }
-      const r = await B.system.deskIcon({ name, target, png });
+      if (!target) {
+        app = ({
+          video: '--popup=video', archive: '--popup=archive',
+          toolbox: '--popup=tools', trash: '--popup=trash'
+        })[t.type] || '--panel=settings&sec=tiles';
+      }
+      const r = await B.system.deskIcon({ name, target, app, png });
       toast(r && r.ok
         ? I18N.t('桌面图标已创建') + ' · ' + name + '（桌面 · InfiniteDesk 图标）'
         : I18N.t('创建失败') + ' · ' + ((r && r.error) || ''), r && r.ok ? '' : 'warn');
@@ -201,34 +222,13 @@
     async toggleDesk(t) {
       const on = t.desk !== true;
       t.desk = on;
-      /* 一颗磁贴只在一个地方：进了桌面层就从小组件里出来 */
-      if (on) t.widget = false;
       Store.save();
       Tiles.mountAll();
       if (global.Surface && Surface.syncAuto) Surface.syncAuto();
-      if (global.Widget && Widget.syncAuto) Widget.syncAuto();
       if (on) {
         UI.toast(I18N.t('已放到 Windows 桌面') + ' · ' + (Tiles.DEFS[t.type] ? Tiles.DEFS[t.type].label : t.type));
       } else {
         UI.toast(I18N.t('已从 Windows 桌面移除'));
-      }
-      if (this.cur === t) { this.render(); this.position(); }
-    },
-
-    /** 磁贴加入 / 移出任务栏最左侧的小组件面板（与桌面层互斥） */
-    async toggleWidget(t) {
-      const on = t.widget !== true;
-      t.widget = on;
-      if (on) t.desk = false;
-      Store.save();
-      Tiles.mountAll();
-      if (global.Surface && Surface.syncAuto) Surface.syncAuto();
-      if (global.Widget && Widget.syncAuto) Widget.syncAuto();
-      const name = Tiles.DEFS[t.type] ? Tiles.DEFS[t.type].label : t.type;
-      if (on) {
-        UI.toast('已加入小组件 · ' + name + '（鼠标压到任务栏最左侧的小组件按钮即可唤出）');
-      } else {
-        UI.toast('已移出小组件');
       }
       if (this.cur === t) { this.render(); this.position(); }
     },
@@ -291,6 +291,31 @@
             ${row('温度单位', seg('unit', s.wUnit || 'C', [
               { v: 'C', n: '°C' }, { v: 'F', n: '°F' }
             ]))}`;
+        }
+
+        case 'video': {
+          const vs = (Store.state && Store.state.video) || {};
+          const folders = Array.isArray(vs.folders) ? vs.folders : [];
+          return `
+            ${row('循环播放', seg('vloop', vs.loop || 'all', [
+              { v: 'all', n: '列表' }, { v: 'one', n: '单个' }, { v: 'off', n: '关闭' }
+            ]), '播完一个视频之后')}
+            ${row('画面比例', seg('vfit', vs.fit || 'contain', [
+              { v: 'contain', n: '适应' }, { v: 'cover', n: '填充' }, { v: 'fill', n: '铺满' }
+            ]), '等比适应 / 裁切填满 / 拉伸铺满')}
+            ${row('外挂字幕', sw('vsubs', vs.subs !== 'off'), '支持 .srt / .vtt，可在播放器中载入')}
+            ${folders.length ? `<div class="tp-note">已添加 ${folders.length} 个视频文件夹：${folders.map(f => tpEsc(f.name)).join('、')}</div>` : ''}
+            ${acts([{ k: 'openVideo', n: '打开播放器' }, { k: 'pickFolder', n: '添加视频文件夹' }])}`;
+        }
+
+        case 'vpn': {
+          const vv = (Store.state && Store.state.vpn) || {};
+          return `
+            ${row('代理模式', seg('vpnMode', vv.mode || 'rule', [
+              { v: 'rule', n: '规则' }, { v: 'global', n: '全局' }, { v: 'direct', n: '直连' }
+            ]), '交给 mihomo / clash 内核决定流量走向')}
+            ${row('系统代理', sw('vpnSysProxy', vv.sysProxy !== false), '开启后系统流量走本地代理端口')}
+            ${acts([{ k: 'openVPN', n: '打开 VPN 窗口' }])}`;
         }
 
         case 'music':
@@ -418,21 +443,53 @@
 
     position() {
       const el = $('#tilepop');
-      const a = this.anchor;
-      if (!a) return;
-      const r = a.getBoundingClientRect();
-      const tile = a.closest('.tile');
-      const tr = tile ? tile.getBoundingClientRect() : r;
-      const w = el.offsetWidth, h = el.offsetHeight;
+      if (!el) return;
+      const vw = innerWidth || document.documentElement.clientWidth || 1280;
+      const vh = innerHeight || document.documentElement.clientHeight || 800;
+      const w = el.offsetWidth || 320;
+      const h = el.offsetHeight || 320;
+      const pad = 12;
 
-      let x = tr.right + 10;
-      if (x + w > innerWidth - 12) x = tr.left - w - 10;
-      if (x < 12) x = Math.max(12, Math.min(innerWidth - w - 12, tr.left));
-      let y = tr.top;
-      if (y + h > innerHeight - 12) y = Math.max(12, innerHeight - h - 12);
+      /* 锚点可能已经被磁贴重绘替换掉了（比如刚点了「尺寸 / 样式」，
+         refreshTile 把旧磁贴整块换新，旧的小点不在文档里 → rect 全是 0，
+         菜单就跑到屏幕左上角）。锚点失效时按磁贴 id 找回当前元素；
+         实在找不回来就居中显示，绝不停在左上角。 */
+      let a = this.anchor;
+      if (a && typeof a.getBoundingClientRect !== 'function' && Number.isFinite(a.left)) {
+        /* 也接受 {left, top, right, bottom} 这种矩形对象 */
+      } else if ((!a || !a.isConnected) && this.cur) {
+        const tile = document.querySelector(`.tile[data-id="${this.cur.id}"]`);
+        a = tile ? (tile.querySelector('[data-dot]') || tile) : null;
+        this.anchor = a;
+      }
+      let r = null;
+      try {
+        if (a && typeof a.getBoundingClientRect === 'function') r = a.getBoundingClientRect();
+        else if (a && Number.isFinite(a.left)) r = a;
+      } catch (e) { r = null; }
+      const valid = r && (Math.abs(r.right - r.left) > 0 || Math.abs(r.bottom - r.top) > 0);
 
-      el.style.left = x + 'px';
-      el.style.top = y + 'px';
+      let x, y;
+      if (valid) {
+        const tile = a && a.closest ? a.closest('.tile') : null;
+        let tr = r;
+        if (tile) {
+          const tRect = tile.getBoundingClientRect();
+          if (tRect.width > 0 || tRect.height > 0) tr = tRect;
+        }
+        x = tr.right + 10;
+        if (x + w > vw - pad) x = tr.left - w - 10;
+        if (x < pad) x = Math.max(pad, Math.min(vw - w - pad, tr.left));
+        y = tr.top;
+        if (y + h > vh - pad) y = vh - h - pad;
+      } else {
+        x = Math.round((vw - w) / 2);
+        y = Math.round((vh - h) / 2);
+      }
+      x = Math.max(pad, Math.min(x, Math.max(pad, vw - w - pad)));
+      y = Math.max(pad, Math.min(y, Math.max(pad, vh - h - pad)));
+      el.style.left = Math.round(x) + 'px';
+      el.style.top = Math.round(y) + 'px';
     },
 
     close() {
@@ -452,7 +509,6 @@
         case 'full': this.quick = false; $('#tilepop').classList.remove('quick'); this.render(); this.position(); return;
         case 'remove': this.close(); return Desktop.removeTile(t.id);
         case 'desk': return this.toggleDesk(t);
-        case 'widget': return this.toggleWidget(t);
         case 'deskicon': return this.makeDeskIcon(t);
         case 'capsule': {
           t.capsule = t.capsule !== true;
@@ -473,6 +529,62 @@
           this.close();
           return;
         }
+        /* 对齐操作：单颗磁贴落到最近的网格位 / 水平居中 */
+        case 'alignGrid':
+          if (Desktop.snapTile) Desktop.snapTile(t);
+          break;
+        case 'centerTile':
+          if (Desktop.centerTile) Desktop.centerTile(t);
+          break;
+
+        /* 视频磁贴专属设置：直接写进共享的 video 偏好，播放器窗口同步生效 */
+        case 'vloop':
+        case 'vfit':
+        case 'vsubs': {
+          const vs = Store.state.video || (Store.state.video = {});
+          if (name === 'vloop') vs.loop = v;
+          else if (name === 'vfit') vs.fit = v;
+          else vs.subs = (vs.subs === 'off') ? 'on' : 'off';
+          Store.save();
+          const VP = global.VideoPlayer;
+          if (VP) {
+            if (name === 'vloop' && VP.paintLoop) VP.paintLoop();
+            if (name === 'vfit' && VP.applyFit) VP.applyFit();
+            if (name === 'vsubs') {
+              VP.subOn = vs.subs !== 'off';
+              if (VP.paintSub) VP.paintSub();
+              if (VP._syncSubUI) VP._syncSubUI();
+            }
+          }
+          break;
+        }
+        /* v1.0.21 VPN 磁贴专属设置：模式与系统代理开关。
+           模式同时要告诉正在跑的核心（controller API），内核没起时只记偏好。 */
+        case 'vpnMode':
+        case 'vpnSysProxy': {
+          const vv = Store.state.vpn || (Store.state.vpn = {});
+          if (name === 'vpnMode') vv.mode = v;
+          else vv.sysProxy = (vv.sysProxy === false);
+          Store.save();
+          const V = global.VPN;
+          if (V) {
+            if (name === 'vpnMode' && V.setMode) V.setMode(vv.mode);
+            if (V.refresh) V.refresh();
+          }
+          break;
+        }
+        case 'openVideo':
+          this.close();
+          if (global.VideoPlayer) VideoPlayer.open('');
+          return;
+        case 'pickFolder':
+          this.close();
+          if (global.VideoPlayer && VideoPlayer.pickFolder) VideoPlayer.pickFolder();
+          return;
+        case 'openVPN':
+          this.close();
+          if (global.VPN && VPN.open) VPN.open();
+          return;
         case 'lock': t.locked = !t.locked; Store.save(); break;
 
         /* 每个磁贴自己的动效：global = 跟随全局设置 */
@@ -672,10 +784,14 @@
       document.addEventListener('click', e => {
         if (!e.target.closest('#tilepop') && !e.target.closest('[data-dot]')) this.close();
       });
+      /* Esc 关闭磁贴设置面板 */
+      document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape' || !this.cur) return;
+        this.close();
+      });
       window.addEventListener('resize', () => {
         if (!this.cur) return;
-        if (!this.anchor || !this.anchor.isConnected) return this.close();
-        this.position();
+        this.position();   /* 锚点被重绘掉了 position() 会自己找回磁贴 */
       });
     }
   };

@@ -29,7 +29,7 @@
 # Alpha 是 0-255，Tint 是 #RRGGBB，输出单行 JSON。
 # ============================================================
 param(
-  [ValidateSet('apply', 'watch', 'stop', 'hide', 'show', 'reset', 'autohide', 'eschook', 'edgewatch', 'clear', 'clearrun', 'clearstop', 'widgetrect')][string]$Action = 'apply',
+  [ValidateSet('apply', 'watch', 'stop', 'hide', 'show', 'reset', 'autohide', 'eschook', 'edgewatch', 'clear', 'clearrun', 'clearstop')][string]$Action = 'apply',
   [ValidateSet('opaque', 'translucent', 'full', 'blur', 'acrylic', 'clear', 'accent')][string]$Style = 'translucent',
   [int]$Alpha = 0,
   [string]$Tint = '#000000',
@@ -620,79 +620,7 @@ if ($Action -eq 'clearrun' -or $Action -eq 'clearstop' -or $Action -eq 'clear') 
   }
 }
 
-if ($Action -eq 'widgetrect') {
-  # ============================================================
-  #  任务栏最左侧「小组件」按钮的屏幕矩形
-  # ------------------------------------------------------------
-  #  磁贴的「加入小组件」宿主窗口就挂在这个按钮正上方：鼠标压到按钮上
-  #  面板弹出，移开就收起（和 Windows 自己的小组件面板一个手感）。
-  #  按钮位置靠 UI Automation 认名字（小组件 / Widgets / 天气）；
-  #  认不出来就退到「最左侧那个控件」，但最左侧是开始按钮时不认 ——
-  #  否则鼠标碰一下开始菜单就弹我们的面板。
-  # ============================================================
-  Add-Type -AssemblyName UIAutomationClient
-  Add-Type -AssemblyName UIAutomationTypes
-  $UIA = [System.Windows.Automation.AutomationElement]
-  $TS = [System.Windows.Automation.TreeScope]
-  $COND = [System.Windows.Automation.Condition]::TrueCondition
 
-  $tray = [IntPtr]::Zero
-  foreach ($t in [IDTaskbar]::Targets($true)) {
-    if ([IDTaskbar]::IsWindowVisible($t)) { $tray = $t; break }
-  }
-  if ($tray -eq [IntPtr]::Zero) { '{"ok":false,"error":"no-tray"}'; exit 0 }
-
-  $rc = New-Object IDTaskbar+RECT
-  [void][IDTaskbar]::GetWindowRect($tray, [ref]$rc)
-  $tw = $rc.Right - $rc.Left
-  $th = $rc.Bottom - $rc.Top
-  if ($tw -le 0 -or $th -le 0) { '{"ok":false,"error":"bad-tray"}'; exit 0 }
-
-  $hit = $null; $hitName = ''
-  $minX = [double]1e9; $left = $null; $leftName = ''
-  try {
-    $el = $UIA::FromHandle($tray)
-    if ($el) {
-      foreach ($e in $el.FindAll($TS::Descendants, $COND)) {
-        try { $r = $e.Current.BoundingRectangle } catch { continue }
-        if ($r.Width -le 1 -or $r.Height -lt 8) { continue }
-        if ($r.Width -ge ($tw - 8)) { continue }
-        if ($r.X -lt $rc.Left -or $r.X -ge $rc.Right) { continue }
-        $nm = ''
-        try { $nm = [string]$e.Current.Name } catch { }
-        if (-not $hit -and $nm -match '小组件|Widgets?|天气|Weather') { $hit = $r; $hitName = $nm }
-        if ($r.X -lt $minX) { $minX = $r.X; $left = $r; $leftName = $nm }
-      }
-    }
-  } catch { }
-
-  $found = 'name'
-  $bx = 0; $bw = 0
-  if ($hit) {
-    $bx = [int]$hit.X; $bw = [int]$hit.Width
-  } elseif ($left -and $left.Width -le 300 -and $leftName -notmatch '开始|Start|搜索|Search') {
-    $found = 'leftmost'
-    $bx = [int]$left.X; $bw = [int]$left.Width
-  } else {
-    $found = 'none'
-  }
-
-  $o = [pscustomobject]@{
-    ok       = ($found -ne 'none')
-    found    = $found
-    name     = $hitName
-    x        = $bx
-    y        = [int]$rc.Top
-    w        = $bw
-    h        = $th
-    trayL    = [int]$rc.Left
-    trayT    = [int]$rc.Top
-    trayR    = [int]$rc.Right
-    trayB    = [int]$rc.Bottom
-  }
-  $o | ConvertTo-Json -Compress
-  exit 0
-}
 
 if ($Action -eq 'edgewatch') {  # 自己实现的自动隐藏：平时藏起任务栏，鼠标碰底边浮现
   # 轮询 GetCursorPos（本机低级鼠标钩子不触发），120ms 一次，CPU 占用可忽略

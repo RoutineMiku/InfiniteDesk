@@ -1,0 +1,53 @@
+<!--
+  InfiniteDesk.WidgetProvider.csproj
+  ============================================================
+  Windows 11 小组件板原生提供程序（进程外 COM 服务器）。
+
+  打包形态：一个 MSIX 包里同时装
+    · Electron 主程序（包主应用）
+    · 本提供程序（com:Extension/com:ExeServer 注册，win-x64）
+  小组件板会自己启动这个 exe，通过 COM 调 IWidgetProvider；
+  提供程序再去读 Electron 写在共享目录里的 JSON 快照取数据。
+
+  构建（本机 .NET 8 SDK 装在 .workbuddy/dotnet）：
+    tools\build-widget-provider.ps1
+  输出：bin\Release\net8.0-windows10.0.19041.0\win-x64\publish\
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <RootNamespace>InfiniteDesk.WidgetProvider</RootNamespace>
+    <AssemblyName>WidgetProvider</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>false</PublishSingleFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- COM 注册要用到 WinRT 互操作 -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- 本机没有装 Windows SDK：不调用 cswinrt.exe 现场生成投影，
+         直接用 Microsoft.WindowsAppSDK.Widgets 包自带的 Projection.dll -->
+    <CsWinRTEnabled>false</CsWinRTEnabled>
+    <CsWinRTGenerateProjection>false</CsWinRTGenerateProjection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK.Widgets" Version="2.7.2" />
+    <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.2.0" />
+  </ItemGroup>
+
+  <!-- 卡片模板随包走：提供程序用 ms-appx:/// 从包里读 -->
+  <ItemGroup>
+    <Content Include="Assets\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+</Project>

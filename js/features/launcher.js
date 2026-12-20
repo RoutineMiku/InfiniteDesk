@@ -35,6 +35,10 @@
   const Launcher = {
     allMode: false,
 
+    /* 皮肤：设置里显式选了就用选的；auto 时跟随桌面风格预设。
+       v1.0.21：以前 classic / min 皮肤会把整个侧栏（最近使用 + 四个快捷入口
+       按钮）display:none，用户以为功能没了。现在侧栏改成主区下方的紧凑横条，
+       三种皮肤的功能入口一个不少，这里只管配色与布局。 */
     skin() {
       const sh = Store.state.settings.shell || {};
       const s = sh.lnSkin || 'auto';

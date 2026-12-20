@@ -4,7 +4,8 @@
 
 /* --- 音乐磁贴 --- */
 .t-music{ display:flex; flex-direction:column; gap:9px; }
-.tm-head{ display:flex; gap:10px; align-items:center; }
+/* v1.0.21：右上角给「磁贴设置点」留位 */
+.tm-head{ display:flex; gap:10px; align-items:center; padding-right: var(--tile-dot-reserve); }
 .tm-cover{
   width:46px; height:46px; border-radius:12px; flex:none; position:relative; overflow:hidden;
   background: linear-gradient(140deg,#5B4BE8,#C05BF0 55%,#FF7AA2);
@@ -16,8 +17,8 @@
 }
 .tm-cover.playing{ animation: coverPulse 4s ease-in-out infinite; }
 .tm-meta{ min-width:0; flex:1 1 auto; }
-.tm-title{ font-size:12.5px; font-weight:650; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.tm-artist{ font-size:11px; color:var(--ink-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tm-title{ font-size: var(--tile-title-size); font-weight: var(--tile-title-weight); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tm-artist{ font-size: var(--tile-sub-size); font-weight: var(--tile-sub-weight); color: var(--tile-sub-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .tm-src{
   margin-top:3px; display:inline-flex; align-items:center; gap:4px; cursor:pointer; border:0; font-family:inherit;
   font-size:10px; padding:1.5px 6px; border-radius:20px;
@@ -26,7 +27,7 @@
 /* v1.0.7 — 标签行：系统正在播放的徽标 + 音源切换 */
 .tm-tags{ display:flex; align-items:center; gap:5px; margin-top:3px; flex-wrap:nowrap; overflow:hidden; }
 .tm-tags .tm-src{ margin-top:0; }
-.tm-tag{ font-size:9.5px; font-weight:600; padding:1.5px 6px; border-radius:20px; display:none; white-space:nowrap; flex:none; }
+.tm-tag{ font-size: var(--tile-badge-size); font-weight: var(--tile-badge-weight); padding:1.5px 6px; border-radius:20px; display:none; white-space:nowrap; flex:none; }
 .tm-tag.live{ display:inline-block; background:rgba(16,185,129,.14); color:#0E9E6E; }
 .tm-tag.live::before{ content:'●'; font-size:8px; vertical-align:1px; margin-right:3px; }
 .tm-src{ white-space:nowrap; flex:none; max-width:96px; overflow:hidden; text-overflow:ellipsis; }

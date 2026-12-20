@@ -1,7 +1,7 @@
 {
   "name": "infinitedesk",
   "productName": "InfiniteDesk",
-  "version": "1.0.16",
+  "version": "1.0.22",
   "description": "无限桌面 — Windows 桌面美化、磁贴工作台与实用工具箱",
   "main": "electron/main.js",
   "author": "RoutineMiku",
@@ -35,14 +35,28 @@
       "assets/**",
       "brand/**",
       "native/**",
+      "!native/widget-provider/**",
       "samples/**",
-      "docs/**"
+      "docs/**",
+      {
+        "from": "native/widget-provider",
+        "to": "WidgetProvider",
+        "filter": [
+          "**/*",
+          "!**/bin/**",
+          "!**/obj/**"
+        ]
+      }
     ],
     "asar": true,
     "extraFiles": [
       {
         "from": "tiles",
         "to": "tiles"
+      },
+      {
+        "from": "vpn-core",
+        "to": "resources/vpn-core"
       }
     ],
     "win": {
@@ -68,7 +82,21 @@
       "deleteAppDataOnUninstall": false
     },
     "asarUnpack": [
-      "native/**"
-    ]
+      "native/**",
+      "WidgetProvider/**"
+    ],
+    "appx": {
+      "identityName": "InfiniteDesk.Widgets",
+      "publisher": "CN=InfiniteDesk",
+      "publisherDisplayName": "InfiniteDesk",
+      "applicationId": "App",
+      "customManifestPath": "native/widget-provider/Package.appxmanifest",
+      "capabilities": [
+        "runFullTrust",
+        "internetClient"
+      ],
+      "minVersion": "10.0.19041.0",
+      "maxVersionTested": "10.0.26100.0"
+    }
   }
 }

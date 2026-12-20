@@ -211,10 +211,12 @@
       const k = this.key(track);
       box.dataset.key = k || '';
       const hit = k ? this.cache[k] : null;
-      if (hit) { this.paintBox(box, hit.lines); return; }
-      if (!k) { box.innerHTML = ''; box.dataset.state = 'empty'; return; }
+      if (hit) { this.paintBox(box, hit.lines); this.ensure(); return; }
+      if (!k) { box.innerHTML = ''; box.dataset.state = 'empty'; this.ensure(); return; }
       box.innerHTML = `<span class="tm-lyr-hint">${I18N.t('正在找歌词…')}</span>`;
       box.dataset.state = 'loading';
+      /* 磁贴又出现了 → 高亮表要跟着跑起来 */
+      this.ensure();
       /* 后台找一遍：手动指定的 .lrc → 同目录同名 .lrc → 联网查 */
       this.resolve(track).then(res => {
         if (!box.isConnected) return;
@@ -247,12 +249,31 @@
       });
     },
 
-    /** 每 200ms 走一次：磁贴可能在桌面层，也可能在控制面板里 */
+    /** 页面上**看得见**的歌词盒。
+        控制面板与独立功能窗格里磁贴容器是隐藏的
+        （html.panel-mode #desktop{display:none}），看不见的歌词盒不需要高亮。 */
+    _visibleBoxes() {
+      const all = document.querySelectorAll('[data-tmlyr]');
+      const out = [];
+      for (let i = 0; i < all.length; i++) {
+        const b = all[i];
+        if (!b || !b.isConnected) continue;
+        /* 隐藏的祖先会让 offsetParent 变成 null */
+        if (b.offsetParent === null) continue;
+        out.push(b);
+      }
+      return out;
+    },
+
+    /** 每 200ms 走一次：磁贴可能在桌面层，也可能在控制面板里。
+        只在**看得见**的歌词盒上做活；看不见就自己停掉 ——
+        原来这张表在每个窗口都跑，独立功能窗格里 5 次/秒地醒，
+        却什么也画不出来。 */
     start() {
       if (this._tick) return;
       this._tick = setInterval(() => {
-        const boxes = $$('[data-tmlyr]');
-        if (!boxes.length) return;
+        const boxes = this._visibleBoxes();
+        if (!boxes.length) { this.stop(); return; }
         const P = global.Player;
         if (!P) return;
         const tr = P.currentTrack ? P.currentTrack() : null;
@@ -275,8 +296,23 @@
       }, 200);
     },
 
+    stop() {
+      if (this._tick) { clearInterval(this._tick); this._tick = null; }
+    },
+
+    /** 慢表：磁贴可能后出现（桌面磁贴层要等 Surface.enter() 之后磁贴才看得见），
+        定期看一眼有没有看得见的歌词盒，有就开快表，没有就关掉。 */
+    ensure() {
+      if (this._sup) return;
+      this._sup = setInterval(() => {
+        if (this._visibleBoxes().length) this.start();
+        else this.stop();
+      }, 2000);
+    },
+
     boot() {
-      this.start();
+      /* 这里只绑事件；高亮表由 mount()（有音乐磁贴时）按需拉起，
+         没有音乐磁贴的窗口一个定时器都不该有。 */
       /* 点「载入歌词」→ 选文件 */
       document.addEventListener('click', e => {
         const b = e.target.closest('[data-lyrload]');

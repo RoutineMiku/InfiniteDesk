@@ -2,9 +2,13 @@
    大文件夹展板磁贴样式（js/tiles/bigfolder/）
    ============================================================ */
 
+/* v1.0.21：大文件夹本身不留白（头/身/脚各自用 --tile-pad），
+   这样「磁贴内边距」档位依然对它有可见效果。 */
 .t-bigfolder{ display:flex; flex-direction:column; padding:0; overflow:hidden; position:relative; }
 .bf-head{
-  display:flex; align-items:center; gap:11px; padding:13px 15px 11px;
+  display:flex; align-items:center; gap:11px; padding: var(--tile-pad);
+  /* 右上角给「磁贴设置点」留位 */
+  padding-right: calc(var(--tile-pad) + var(--tile-dot-reserve));
   border-bottom:1px solid rgba(120,110,180,.12); flex:none;
 }
 .bf-ico{
@@ -14,8 +18,8 @@
 }
 .bf-ico .ic{ width:21px; height:21px; stroke-width:1.6; }
 .bf-title{ min-width:0; flex:1; }
-.bf-name{ font-size:14px; font-weight:680; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.bf-sub{ font-size:11px; color:var(--ink-3); margin-top:2px; }
+.bf-name{ font-size: var(--tile-title-size); font-weight: var(--tile-title-weight); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bf-sub{ font-size: var(--tile-sub-size); font-weight: var(--tile-sub-weight); color: var(--tile-sub-color); margin-top:2px; }
 .bf-fold{
   width:28px; height:28px; border-radius:8px; flex:none; display:grid; place-items:center;
   background:rgba(120,110,180,.1); color:var(--ink-2); cursor:pointer; transition:background .18s,transform .25s;
@@ -25,7 +29,7 @@
 .t-bigfolder.v-collapsed .bf-fold .ic{ transform:rotate(-90deg); }
 
 .bf-body{
-  flex:1; min-height:0; overflow:hidden; padding:12px 14px;
+  flex:1; min-height:0; overflow:hidden; padding: var(--tile-pad);
   transition:max-height .26s cubic-bezier(.4,0,.2,1),opacity .22s;
   max-height:1200px;
 }
@@ -66,7 +70,7 @@
 }
 .bf-empty small{ font-size:10px; opacity:.75; }
 .bf-foot{
-  display:flex; align-items:center; justify-content:space-between; padding:8px 15px;
+  display:flex; align-items:center; justify-content:space-between; padding: var(--tile-pad);
   font-size:10px; color:var(--ink-3); border-top:1px solid rgba(120,110,180,.1); flex:none;
 }
 [data-preset="neon"] .t-bigfolder .bf-item{ background:rgba(255,255,255,.07); }

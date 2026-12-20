@@ -692,6 +692,82 @@ t('任务栏: 退出应用时把任务栏还回去', () => {
   return true;
 });
 
+/* ---------- 13. Windows 11 小组件板：MSIX 原生提供程序 ---------- */
+const wpDir = 'native/widget-provider/';
+const wpFiles = ['WidgetProvider.csproj', 'Program.cs', 'FactoryHelper.cs',
+  'WidgetProviderImpl.cs', 'Cards.cs', 'DataChannel.cs', 'AppBridge.cs', 'Package.appxmanifest'];
+t('小组件: 提供程序源码文件齐全', () => {
+  const miss = wpFiles.filter(f => !fs.existsSync(path.join(ROOT, wpDir + f)));
+  if (miss.length) return '缺文件：' + miss.join(', ');
+  return true;
+});
+t('小组件: 清单注册了 windows.appExtension + 名称 com.microsoft.windows.widgets', () => {
+  const m = read(wpDir + 'Package.appxmanifest');
+  if (!/Category="windows\.appExtension"/.test(m)) return '缺 windows.appExtension 扩展';
+  if (!/Name="com\.microsoft\.windows\.widgets"/.test(m)) return '缺 com.microsoft.windows.widgets 名称';
+  if (!/Category="windows\.comServer"/.test(m)) return '缺 windows.comServer（进程外 COM）';
+  if (!/rescap:Capability Name="runFullTrust"/.test(m)) return '缺 runFullTrust';
+  return true;
+});
+t('小组件: 清单里的 CLSID 与源码一致', () => {
+  const m = read(wpDir + 'Package.appxmanifest');
+  const f = read(wpDir + 'FactoryHelper.cs');
+  const src = (f.match(/ClassFactoryGuidString\s*=\s*"([0-9A-Fa-f-]+)"/) || [])[1];
+  if (!src) return 'FactoryHelper.cs 里没有 ClassFactoryGuidString';
+  const inCom = m.includes(src);
+  const inCreate = /<CreateInstance ClassId="([0-9A-Fa-f-]+)"/.test(m)
+    && m.match(/<CreateInstance ClassId="([0-9A-Fa-f-]+)"/)[1] === src;
+  if (!inCom) return '清单 <com:Class Id> 与源码 GUID 不一致';
+  if (!inCreate) return '清单 <CreateInstance ClassId> 与源码 GUID 不一致';
+  return true;
+});
+t('小组件: 提供程序实现了 IWidgetProvider 的官方方法', () => {
+  const s = read(wpDir + 'WidgetProviderImpl.cs');
+  for (const m of ['CreateWidget', 'DeleteWidget', 'OnActionInvoked',
+    'OnWidgetContextChanged', 'Activate', 'Deactivate']) {
+    if (!s.includes('void ' + m + '(')) return '缺 IWidgetProvider.' + m;
+  }
+  return true;
+});
+t('小组件: 进程入口注册了 COM 类工厂', () => {
+  const s = read(wpDir + 'Program.cs');
+  if (!/CoRegisterClassObject/.test(s)) return 'Program.cs 没有 CoRegisterClassObject';
+  if (!/ComWrappersSupport\.InitializeComWrappers/.test(s)) return '没有初始化 WinRT COM 包装';
+  return true;
+});
+t('小组件: 每个卡片都有 Adaptive Card 模板与数据绑定', () => {
+  const s = read(wpDir + 'Cards.cs');
+  for (const k of ['clock', 'sys', 'calendar', 'note', 'notes', 'music', 'quick']) {
+    if (!s.includes('"' + k + '"')) return 'Cards.cs 缺卡片 ' + k;
+  }
+  if (!/AdaptiveCard/.test(s)) return '模板不是 AdaptiveCard';
+  if (!/\$schema/.test(s)) return '模板缺 $schema';
+  return true;
+});
+t('小组件: 数据通道两端对齐（Electron 写的字段 = 提供程序读的字段）', () => {
+  const feed = read('js/core/widget-feed.js');
+  const dc = read(wpDir + 'DataChannel.cs');
+  for (const f of ['weather', 'sys', 'notes', 'music', 'quick', 'calendar']) {
+    if (!feed.includes(f + ':')) return 'widget-feed.js 缺字段 ' + f;
+    if (!dc.includes('"' + f + '"')) return 'DataChannel.cs 缺字段 ' + f;
+  }
+  return true;
+});
+t('小组件: 主进程写共享文件并监听提供程序的管道', () => {
+  const b = read('electron/widget-bridge.js');
+  if (!/widget-data\.json/.test(b)) return 'widget-bridge.js 没有写 widget-data.json';
+  if (!/InfiniteDesk\.WidgetPipe/.test(b)) return 'widget-bridge.js 没有监听具名管道';
+  if (!/widgetBoard:data/.test(mainJs)) return 'main.js 没有 widgetBoard:data';
+  if (!/widgetBoard:start/.test(mainJs)) return 'main.js 没有 widgetBoard:start';
+  return true;
+});
+t('小组件: 假小组件面板已彻底移除', () => {
+  if (fs.existsSync(path.join(ROOT, 'js/core/widget.js'))) return 'js/core/widget.js 还在';
+  if (/toggleWidget/.test(read('js/features/tilemenu.js'))) return '磁贴菜单还有 toggleWidget';
+  if (/widget:state|widget:auto|widget:over|widget:size/.test(preloadJs)) return 'preload 还有假小组件桥';
+  return true;
+});
+
 /* ---------- 输出 ---------- */
 const fail = results.filter(r => !r.ok);
 results.forEach(r => console.log(`  ${r.ok ? 'PASS' : 'FAIL'} · ${r.name}${r.msg ? ' — ' + r.msg : ''}`));

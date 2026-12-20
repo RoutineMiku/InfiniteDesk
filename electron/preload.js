@@ -66,6 +66,10 @@ contextBridge.exposeInMainWorld('InfiniteDeskBridge', {
     indexStatus: () => ipcRenderer.invoke('fs:indexStatus'),
     index: opts => ipcRenderer.invoke('fs:index', opts || {}),
     query: opts => ipcRenderer.invoke('fs:query', opts || {}),
+    /** v1.0.21 视频文件夹：原生「选择文件夹」对话框（多选） */
+    pickDir: opts => ipcRenderer.invoke('fs:pickdir', opts || {}),
+    /** v1.0.21 视频文件夹：递归嗅探目录里的视频 / 外挂字幕 */
+    scanVideos: opts => ipcRenderer.invoke('fs:scanvideos', opts || {}),
     /** FTP 轻客户端：{op:'list'|'download', url:'ftp://host/path'} */
     ftp: opts => ipcRenderer.invoke('net:ftp', opts || {})
   },
@@ -116,8 +120,18 @@ contextBridge.exposeInMainWorld('InfiniteDeskBridge', {
     /** 输入法磁贴：微软拼音 全拼/双拼(含小鹤) / 微软五笔 */
     imeGet: () => ipcRenderer.invoke('ime:get'),
     imeSet: mode => ipcRenderer.invoke('ime:set', mode),
-    /** 磁贴 → 系统桌面图标：{name, target, png(dataURL)} */
-    deskIcon: opts => ipcRenderer.invoke('native:deskicon', opts || {})
+    /** 磁贴 → 系统桌面图标：{name, target, app, png(dataURL)} */
+    deskIcon: opts => ipcRenderer.invoke('native:deskicon', opts || {}),
+    /** 视频截图：{name, png(dataURL)} → 保存到「图片\InfiniteDesk 截图」 */
+    snapshot: opts => ipcRenderer.invoke('system:snapshot', opts || {}),
+    /** 文件管理器的系统右键菜单：{path, background} → 弹出真实 Windows Shell 菜单 */
+    ctxMenu: opts => ipcRenderer.invoke('shell:ctxmenu', opts || {}),
+    /** 美化方案壁纸：{key, data} → 保存并设为 Windows 桌面壁纸（原壁纸自动备份） */
+    setWallpaper: opts => ipcRenderer.invoke('system:setWallpaper', opts || {}),
+    /** v1.0.21 图标美化：{action:'state'|'arrow'|'redraw'|'restore', …} */
+    icons: opts => ipcRenderer.invoke('native:icons', opts || {}),
+    /** v1.0.21 字体美化：{action:'state'|'list'|'apply'|'restore', …} */
+    fonts: opts => ipcRenderer.invoke('native:fonts', opts || {})
   },
   /** 控制面板已打开时，桌面快捷方式带来的深链参数（--panel=fm --path=…） */
   onDeeplink: cb => {
@@ -156,22 +170,42 @@ contextBridge.exposeInMainWorld('InfiniteDeskBridge', {
     }
   },
 
-  /** 小组件宿主：磁贴的第二种归属（任务栏最左侧小组件按钮上方） */
-  widget: {
-    state: () => ipcRenderer.invoke('widget:state'),
-    /** 有没有「加入小组件」的磁贴：有就开宿主窗口，没有就拆 */
-    auto: hasTiles => ipcRenderer.invoke('widget:auto', hasTiles === true),
-    /** 面板内鼠标是否压在磁贴 / 浮层上：true 时主进程不收起面板 */
-    over: over => ipcRenderer.invoke('widget:over', over === true),
-    /** 面板内容高度（px）：主进程据此把面板收缩到刚好包住磁贴 */
-    size: h => ipcRenderer.invoke('widget:size', Number(h) || 0),
-    /** 面板里的磁贴要打开设置 / 市场：叫出控制面板 */
-    openPanel: name => ipcRenderer.invoke('widget:openPanel', name),
-    onState: cb => {
-      const handler = (_e, msg) => { try { cb(msg); } catch (err) { /* 忽略回调异常 */ } };
-      ipcRenderer.on('widget:state', handler);
-      return () => ipcRenderer.removeListener('widget:state', handler);
-    }
+  /** Windows 11 小组件板：主进程侧的数据通道
+      （提供程序是独立进程，主进程把磁贴快照写成共享 JSON 给它读） */
+  widgetBoard: {
+    /** 当前状态：{ok, path, written, ageMs, enabled} */
+    status: () => ipcRenderer.invoke('widgetBoard:status'),
+    /** 开启数据通道，并声明要发布哪些小组件 */
+    start: list => ipcRenderer.invoke('widgetBoard:start', list || []),
+    /** 关掉数据通道 */
+    stop: () => ipcRenderer.invoke('widgetBoard:stop'),
+    /** 把磁贴数据快照推给主进程（主进程写进共享 JSON） */
+    data: snap => ipcRenderer.invoke('widgetBoard:data', snap),
+    /** 打开 Windows 小组件板 */
+    openBoard: () => ipcRenderer.invoke('widgetBoard:openBoard')
+  },
+
+  /** 网络 VPN（v1.0.21）：订阅 / 配置 / 内核 / controller API / 系统代理。
+      能力全在主进程（electron/vpn.js），这里只做通道转发。 */
+  vpn: {
+    state: () => ipcRenderer.invoke('vpn:state'),
+    traffic: () => ipcRenderer.invoke('vpn:traffic'),
+    api: o => ipcRenderer.invoke('vpn:api', o || {}),
+    coreDetect: () => ipcRenderer.invoke('vpn:core:detect'),
+    coreStart: o => ipcRenderer.invoke('vpn:core:start', o || {}),
+    coreStop: () => ipcRenderer.invoke('vpn:core:stop'),
+    coreLogs: () => ipcRenderer.invoke('vpn:core:logs'),
+    setMode: m => ipcRenderer.invoke('vpn:mode:set', { mode: m }),
+    selectProxy: o => ipcRenderer.invoke('vpn:proxy:select', o || {}),
+    delay: o => ipcRenderer.invoke('vpn:delay', o || {}),
+    profileAdd: o => ipcRenderer.invoke('vpn:profiles:add', o || {}),
+    profileUpdate: id => ipcRenderer.invoke('vpn:profiles:update', { id }),
+    profileActivate: id => ipcRenderer.invoke('vpn:profiles:activate', { id }),
+    profileRemove: id => ipcRenderer.invoke('vpn:profiles:remove', { id }),
+    pickFile: () => ipcRenderer.invoke('vpn:file:pick'),
+    parse: text => ipcRenderer.invoke('vpn:parse', { text }),
+    sysProxyGet: () => ipcRenderer.invoke('vpn:sysproxy:get'),
+    sysProxySet: o => ipcRenderer.invoke('vpn:sysproxy:set', o || {})
   },
 
   /** 独立视频壁纸窗口（Wallpaper Engine 方式，渲染在桌面图标下方） */

@@ -1,5 +1,5 @@
 /* ============================================================
-   library.js — 磁贴库（添加磁贴）/ 工作台（经典模式）/ 首次引导
+   library.js — 磁贴库（真实磁贴预览 + 应用 + 磁贴包）/ 工作台 / 首次引导
    ============================================================ */
 (function (global) {
   'use strict';
@@ -8,15 +8,17 @@
   const en = () => I18N.lang() === 'en-US';
   const T = zh => I18N.t(zh);
 
-  /* 磁贴库清单：cat = show 展示类 / ctrl 设置与工具 / file 文件类 */
+  /* 磁贴库清单：cat = show 展示类 / ctrl 设置与工具 / file 文件类 / system 系统入口 */
   const LIB = [
     { type: 'weather', cat: 'show', n: '时钟天气', d: '时间、日期与一周天气' },
     { type: 'calendar', cat: 'show', n: '日历月相', d: '月视图 · 当天月相 · 月相图' },
     { type: 'music', cat: 'show', n: '音乐封面', d: '播放控制与歌词占位' },
+    { type: 'video', cat: 'show', n: '视频播放', d: '本地视频 · 播放列表 · 字幕 · 截图' },
     { type: 'note', cat: 'show', n: '便签', d: '随手记，自动保存' },
     { type: 'sys', cat: 'show', n: '系统监控', d: 'CPU / 内存双环' },
     { type: 'hub', cat: 'show', n: '聚合面板', d: '回收站、文件、待办、任务一屏看' },
     { type: 'quick', cat: 'ctrl', n: '快捷开关', d: '无线、蓝牙、夜间、勿扰' },
+    { type: 'vpn', cat: 'ctrl', n: '网络 VPN', d: '订阅 / 节点 / 核心 / 系统代理', w: 2, h: 2 },
     { type: 'ime', cat: 'ctrl', n: '输入法切换', d: '微软拼音 全拼/双拼(含小鹤)/五笔 一键切换', w: 2, h: 2 },
     { type: 'toolbox', cat: 'ctrl', n: '实用工具箱', d: '16 个纯本地小工具' },
     { type: 'folder', cat: 'file', n: '文件夹磁贴', d: '任意大小，拖文件进来' },
@@ -38,7 +40,8 @@
     { k: 'ctrl', n: '设置与工具' },
     { k: 'file', n: '文件类' },
     { k: 'system', n: 'Windows 系统' },
-    { k: 'custom', n: '已导入' }
+    { k: 'apps', n: '应用' },
+    { k: 'custom', n: '磁贴包' }
   ];
 
   /** 导入的磁贴也进磁贴库，和内置磁贴一样可添加 / 拖到桌面 */
@@ -55,7 +58,32 @@
     }));
   }
 
+  /** 应用栏目：可以单独放到 Windows 桌面的软件功能入口 */
+  function appEntries() {
+    return (global.Apps && Array.isArray(Apps.LIST)) ? Apps.LIST : [];
+  }
+
   const inapp = () => (Store.state.settings.mode || 'desktop') === 'inapp';
+
+  const gpx = n => n * 118 + (n - 1) * 16;
+
+  /** 用真实磁贴渲染一张等比缩略图（和磁贴样式画廊同一套手法） */
+  function previewHTML(x) {
+    const def = Tiles.DEFS[x.type];
+    const w = x.w || (def && def.w) || 2, h = x.h || (def && def.h) || 2;
+    const probe = {
+      id: '__lib_' + x.type + '_' + (x.entry || '') + '_' + (x.defId || ''),
+      type: x.type, col: 0, row: 0, w, h,
+      variant: (def && def.defaultVariant) || 'default',
+      name: T(x.n), entry: x.entry || 'pc', path: '', dir: '', def: x.defId || ''
+    };
+    let html = '';
+    try { html = Tiles.tileHTML(probe); } catch (e) { html = ''; }
+    if (!html) return '';
+    const tw = gpx(w), th = gpx(h);
+    const scale = Math.min(1, 166 / tw, 124 / th);
+    return `<span class="tg-real-in" data-tw="${tw}" data-th="${th}" style="--tg-scale:${scale.toFixed(3)}">${html}</span>`;
+  }
 
   /* ---------------- 磁贴库 ---------------- */
   const Library = {
@@ -63,20 +91,31 @@
     q: '',
     LIB,
     LCATS,
+    APPS: appEntries,
 
-    open() {
+    open(cat) {
       const ov = $('#tilelib');
       if (!ov) return;
       /* 深链 --panel=library --cat=system 直接落到对应分区 */
+      let want = cat || '';
       try {
         const c = new URLSearchParams(location.search).get('cat');
-        if (c && LCATS.some(x => x.k === c)) this.cat = c;
+        if (c) want = c;
       } catch (e) { /* 忽略 */ }
+      if (want === 'pack' || want === 'plugin') want = 'custom';
+      if (want && LCATS.some(x => x.k === want)) this.cat = want;
+      if (!LCATS.some(x => x.k === this.cat)) this.cat = 'all';
       ov.classList.add('open');
       this.render();
       setTimeout(() => { const s = $('#tlibSearch'); if (s) s.focus(); }, 80);
     },
     close() { const ov = $('#tilelib'); if (ov) ov.classList.remove('open'); },
+
+    /** 数据变了（导入/移除磁贴包、添加磁贴）后刷新已打开的库 */
+    refresh() {
+      const ov = $('#tilelib');
+      if (ov && ov.classList.contains('open')) this.render();
+    },
 
     count(type, defId) {
       return Store.state.tiles.filter(t => t.type === type && (type !== 'custom' || t.def === defId)).length;
@@ -84,28 +123,83 @@
 
     render() {
       const tabs = $('#tlibTabs');
-      tabs.innerHTML = LCATS.map(c =>
-        `<button class="ltab ${c.k === this.cat ? 'on' : ''}" data-lcat="${c.k}">${T(c.n)}</button>`).join('');
+      if (!tabs) return;
+      const customs = customEntries();
+      const apps = appEntries();
+      const tabCount = k => {
+        if (k === 'all') return LIB.length + customs.length + apps.length;
+        if (k === 'custom') return customs.length;
+        if (k === 'apps') return apps.length;
+        return 0;
+      };
+      tabs.innerHTML = LCATS.map(c => {
+        const n = tabCount(c.k);
+        return `<button class="ltab ${c.k === this.cat ? 'on' : ''}" data-lcat="${c.k}">${T(c.n)}${n ? `<em>${n}</em>` : ''}</button>`;
+      }).join('');
+
+      /* 磁贴包管理面板只在「磁贴包」标签页出现 */
+      const plug = $('#tlibPlug');
+      if (plug) {
+        const showPlug = this.cat === 'custom';
+        plug.hidden = !showPlug;
+        if (showPlug && global.Panels && typeof Panels.renderPlugin === 'function') {
+          try { Panels.renderPlugin(); } catch (e) { /* 渲染失败不阻塞磁贴列表 */ }
+        }
+      }
 
       const q = this.q.toLowerCase();
-      const list = [...LIB, ...customEntries()].filter(x =>
-        (this.cat === 'all' || x.cat === this.cat) &&
-        (!q || x.n.toLowerCase().includes(q) || x.type.includes(q) || x.d.toLowerCase().includes(q)));
+      const hitQ = s => !q || String(s || '').toLowerCase().includes(q);
+
+      let list;
+      if (this.cat === 'apps') {
+        list = apps.filter(a => hitQ(T(a.n)) || hitQ(a.d) || hitQ(a.k));
+      } else if (this.cat === 'custom') {
+        list = customs.filter(x => hitQ(T(x.n)) || hitQ(x.d));
+      } else {
+        list = [...LIB, ...customs].filter(x =>
+          (this.cat === 'all' || x.cat === this.cat) &&
+          (hitQ(T(x.n)) || hitQ(x.type) || hitQ(T(x.d)) || hitQ(x.entry || '')));
+        if (this.cat === 'all') {
+          list = list.concat(apps.filter(a => hitQ(T(a.n)) || hitQ(a.d) || hitQ(a.k)));
+        }
+      }
 
       const grid = $('#tlibGrid');
       if (!list.length) {
         grid.innerHTML = `<div class="tlib-empty">${en() ? 'No tile matches that search' : '没有匹配的磁贴'}</div>`;
+        if (global.I18N) I18N.refresh();
         return;
       }
+
       grid.innerHTML = list.map(x => {
+        /* 应用卡片：不是磁贴，而是可单独放到 Windows 桌面的功能窗口 */
+        if (x.k && x.flag !== undefined) {
+          const hasTile = !!x.tile && Tiles.DEFS[x.tile];
+          return `<div class="lcard lcard-app" data-cat="apps" data-app="${x.k}">
+            <div class="lcard-prev lc-apps">
+              <img class="app-icon" data-appimg="${x.k}" alt="${T(x.n)}" draggable="false">
+            </div>
+            <div class="lcard-meta">
+              <b>${T(x.n)}</b>
+              <small>${T(x.d)}</small>
+            </div>
+            <div class="lcard-foot">
+              <span class="lcard-size">${hasTile ? T('磁贴 / 图标') : T('桌面图标')}</span>
+              ${hasTile ? `<button class="lcard-btn ghost" data-apptile="${x.k}" title="${T('添加到 Windows 桌面磁贴')}"><svg class="ic"><use href="#i-grid"/></svg>${T('磁贴')}</button>` : ''}
+              <button class="lcard-btn" data-appicon="${x.k}" title="${T('在 Windows 桌面创建图标')}"><svg class="ic"><use href="#i-plus"/></svg>${T('桌面图标')}</button>
+            </div>
+          </div>`;
+        }
+
         const def = Tiles.DEFS[x.type];
         const icon = x.icon || (def && def.icon) || '#i-sparkle';
         const n = this.count(x.type, x.defId);
         const w = x.w || (def && def.w) || 2, h = x.h || (def && def.h) || 2;
         const sys = x.type === 'syslink';
+        const preview = previewHTML(x);
         return `<div class="lcard ${sys ? 'lcard-system' : ''}" draggable="true" data-type="${x.type}" data-cat="${x.cat}" data-def="${x.defId || ''}" data-entry="${x.entry || ''}">
           <div class="lcard-prev lc-${x.cat}">
-            <svg class="ic"><use href="${icon}"/></svg>
+            ${preview || `<svg class="ic"><use href="${icon}"/></svg>`}
             ${n ? `<span class="lcard-n">×${n}</span>` : ''}
             ${sys ? `<span class="lcard-native">${T('原生 Windows')}</span>` : ''}
           </div>
@@ -121,6 +215,25 @@
           </div>
         </div>`;
       }).join('');
+
+      /* 应用卡片：填上 Canvas 画出来的应用图标（和桌面图标同一张） */
+      if (global.Apps && Apps.iconPng) {
+        grid.querySelectorAll('img[data-appimg]').forEach(img => {
+          Apps.iconPng(img.dataset.appimg).then(url => { if (url) img.src = url; });
+        });
+      }
+      /* 缩略图里的真实磁贴按原始像素尺寸排版后整体缩放，保证和桌面上一模一样 */
+      grid.querySelectorAll('.lcard-prev .tg-real-in').forEach(wrap => {
+        const tile = wrap.querySelector('.tile');
+        if (!tile) return;
+        const tw = +wrap.dataset.tw || 252, th = +wrap.dataset.th || 252;
+        tile.style.width = tw + 'px';
+        tile.style.height = th + 'px';
+        tile.style.left = '0px';
+        tile.style.top = '0px';
+        tile.classList.remove('enter');
+        tile.removeAttribute('draggable');
+      });
       if (global.I18N) I18N.refresh();
     },
 
@@ -174,7 +287,22 @@
       ov.addEventListener('click', e => {
         if (e.target === ov || e.target.closest('[data-lib-close]')) return this.close();
         const tab = e.target.closest('[data-lcat]');
-        if (tab) { this.cat = tab.dataset.lcat; return this.render(); }
+        if (tab) {
+          this.cat = tab.dataset.lcat;
+          return this.render();
+        }
+        /* 应用：放到桌面磁贴 / 创建真实 Windows 桌面图标 */
+        const appTileBtn = e.target.closest('[data-apptile]');
+        if (appTileBtn) {
+          const a = (global.Apps && Apps.find) ? Apps.find(appTileBtn.dataset.apptile) : null;
+          if (a && a.tile) this.addToDesktop(a.tile);
+          return;
+        }
+        const appIconBtn = e.target.closest('[data-appicon]');
+        if (appIconBtn) {
+          if (global.Apps && Apps.addDesktopIcon) Apps.addDesktopIcon(appIconBtn.dataset.appicon);
+          return;
+        }
         /* 唯一入口「添加」：点击直接放到 Windows 桌面 */
         const sa = e.target.closest('[data-sysadd]');
         if (sa) { SystemEntries.tile(sa.dataset.sysadd); return; }
@@ -182,7 +310,12 @@
         if (add) { this.add(add.dataset.add, null, add.dataset.def, add.dataset.entry); return; }
         const desk = e.target.closest('[data-desk]');
         if (desk) { this.addToDesktop(desk.dataset.desk, desk.dataset.def); return; }
-        if (e.target.closest('#tlibImport')) return TileImport.open();
+        if (e.target.closest('#tlibImport, #tlibImport2')) return TileImport.open();
+        if (e.target.closest('#tlibGoMarket')) {
+          this.close();
+          if (global.Panels && Panels.openMarket) Panels.openMarket();
+          return;
+        }
       });
       const s = $('#tlibSearch');
       s.addEventListener('input', () => { this.q = s.value.trim(); this.render(); });
@@ -245,7 +378,7 @@
 
       grid.innerHTML = pages.map((pg, pi) =>
         `<div class="ws-page${pi === this.page ? ' active' : ''}" data-page="${pi}">
-          ${pg.length ? pg.map(t => Tiles.tileHTML(t)).join('') : `<div class="ws-empty"><b>${en() ? 'Empty page' : '这一页还是空的'}</b><span>${en() ? 'Add tiles from the library' : '从「添加磁贴」里拖一些过来吧'}</span></div>`}
+          ${pg.length ? pg.map(t => Tiles.tileHTML(t)).join('') : `<div class="ws-empty"><b>${en() ? 'Empty page' : '这一页还是空的'}</b><span>${en() ? 'Add tiles from the library' : '从「磁贴库」里拖一些过来吧'}</span></div>`}
         </div>`).join('');
 
       /* 绑定每页磁贴 */
@@ -326,53 +459,11 @@
     }
   };
 
-  /* ---------------- 首次引导 ---------------- */
-  const Onboard = {
-    init() {
-      const q = new URLSearchParams(location.search);
-      const s = Store.state.settings;
-      if (q.get('onboard') === '1' || (!s.onboarded && !q.has('static'))) this.open();
-    },
-    open() {
-      const ov = $('#onboard');
-      if (!ov) return;
-      ov.classList.add('open');
-    },
-    close() { const ov = $('#onboard'); if (ov) ov.classList.remove('open'); },
-    choose(mode) {
-      const s = Store.state.settings;
-      mode = mode === 'inapp' ? 'desktop' : mode;
-      s.mode = mode;
-      s.onboarded = true;
-      Store.save();
-      this.close();
-      Tiles.mountAll();
-      if (mode === 'inapp') setTimeout(() => Workspace.open(), 260);
-      /* 设置里的「使用模式」要跟着亮起来 */
-      if (global.Panels && Panels.applyAll) Panels.applyAll();
-      toast(mode === 'inapp'
-        ? (en() ? 'Classic mode · tiles collected in Workspace' : '经典模式 · 磁贴已收进工作台')
-        : (en() ? 'Tile mode · tiles are on your desktop' : '磁贴模式 · 磁贴已铺到桌面'));
-    },
-    bind() {
-      const ov = $('#onboard');
-      if (!ov) return;
-      ov.addEventListener('click', e => {
-        /* 必须限定 button：<html> 上挂着 data-mode（当前使用模式），
-           点弹窗空白处时 closest 会命中 <html>，导致未选择就被当成
-           「磁贴模式」直接关闭引导 */
-        const b = e.target.closest('button[data-mode]');
-        if (b) this.choose(b.dataset.mode);
-      });
-    }
-  };
-
   /* 设置里切换模式。v1.0.15：经典模式已删除，只剩桌面磁贴模式；
      任何 inapp 请求都归正为 desktop，避免误入已删除的工作台。 */
   function setMode(mode) {
     mode = mode === 'inapp' ? 'desktop' : mode;
     Store.state.settings.mode = mode;
-    Store.state.settings.onboarded = true;
     Store.save();
     document.documentElement.dataset.mode = mode;
     $('#desktop')?.classList.toggle('ws-mode', mode === 'inapp');
@@ -390,7 +481,6 @@
 
   global.Library = Library;
   global.Workspace = Workspace;
-  global.Onboard = Onboard;
   global.setDesktopMode = setMode;
   global.TILE_LIB = LIB;
 })(window);

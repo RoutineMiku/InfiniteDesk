@@ -4,15 +4,16 @@
 
 /* --- 时钟天气磁贴 --- */
 .t-weather{ display:flex; flex-direction:column; justify-content:space-between; }
-.tw-top{ display:flex; align-items:flex-start; justify-content:space-between; }
-.tw-city{ font-size:12px; font-weight:650; color:var(--ink-2); display:flex; align-items:center; gap:4px; }
-.tw-city .ic{ width:12px; height:12px; }
+/* v1.0.21：右上角给「磁贴设置点」留位，温度不再被小圆点压住 */
+.tw-top{ display:flex; align-items:flex-start; justify-content:space-between; padding-right: var(--tile-dot-reserve); }
+.tw-city{ display:block; font-size: var(--tile-title-size); font-weight: var(--tile-title-weight); color: var(--tile-title-color); }
+.tw-city .ic{ display:inline-block; width:12px; height:12px; vertical-align:-2px; margin-right:3px; }
 /* 取不到真实数据时明确标注，不再拿编造的数值冒充实时天气 */
-.tw-off{ font-size:9px; font-weight:600; color:#B45309; background:rgba(245,165,36,.16);
+.tw-off{ display:inline-block; font-size: var(--tile-badge-size); font-weight: var(--tile-badge-weight); color:#B45309; background:rgba(245,165,36,.16);
   border-radius:5px; padding:1px 5px; letter-spacing:.2px; }
 [data-preset="neon"] .tw-off{ color:#F5C77E; background:rgba(245,165,36,.18); }
 .tw-time{ font-size:34px; font-weight:250; letter-spacing:-1.2px; line-height:1.05; font-variant-numeric: tabular-nums; margin-top:2px; }
-.tw-date{ font-size:11.5px; color:var(--ink-3); margin-top:1px; }
+.tw-date{ font-size: var(--tile-sub-size); font-weight: var(--tile-sub-weight); color: var(--tile-sub-color); margin-top:1px; }
 .tw-temp{ text-align:right; }
 .tw-temp b{ font-size:38px; font-weight:250; letter-spacing:-2px; line-height:1; display:block; }
 .tw-temp span{ font-size:10.5px; color:var(--ink-3); white-space:nowrap; }
