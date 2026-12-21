@@ -455,6 +455,30 @@ function start() {
       s.tileStyle = bak; w.Store.save(); P.applyAll();
       return on && translucid && shadow;
     });
+    t('ui: 磁贴库一键预设方案可套用「嵌入式透明」', () => {
+      const P = w.Panels, s = w.Store.state.settings;
+      const bak = { tileStyle: s.tileStyle, alpha: s.alpha, tileShadow: s.tileShadow,
+        tileBorder: s.tileBorder, tilePad: s.tilePad, tileBlur: s.tileBlur, radius: s.radius };
+      const grid = d.querySelector('#tilePresetGrid');
+      if (!grid || grid.querySelectorAll('.tile-preset[data-tilepreset]').length !== 4) return false;
+      P.applyTilePreset('embed');
+      const de = d.documentElement;
+      const ok = s.tileStyle === 'clear' && s.tileShadow === 'none' && s.tileBorder === 'none' &&
+        s.tilePad === 'compact' && s.tileBlur === 'soft' && de.dataset.tilestyle === 'clear' &&
+        !!d.querySelector('#tilePresetGrid .tile-preset[data-tilepreset="embed"].on');
+      Object.assign(s, bak); w.Store.save(); P.applyAll();
+      return ok;
+    });
+    t('ui: 设置页图标不再误用 .tile 被吸到左上角', () => {
+      const hero = d.querySelector('.look-hero-ic.tilemat');
+      return !!hero && w.getComputedStyle(hero).position === 'static' &&
+        !d.querySelector('.look-hero-ic.tile');
+    });
+    t('ui: 磁贴重绘有节流与订阅回收', () => {
+      const Tiles = w.Tiles;
+      return !!Tiles && Tiles._lastRefresh && typeof Tiles._lastRefresh === 'object' &&
+        typeof Tiles._lastMount === 'number';
+    });
     t('ui: 拖动磁贴进入合成层（will-change:transform）', () => {
       const tile = $('.tile');
       if (!tile) return false;

@@ -712,7 +712,10 @@
         return JSON.stringify([s.tiles, s.folders, s.settings && s.settings.mode,
           s.settings && s.settings.preset, s.settings && s.settings.accent,
           s.settings && s.settings.fxLevel, s.settings && s.settings.fxEnter,
-          s.settings && s.settings.tileStyle]);
+          s.settings && s.settings.tileStyle, s.settings && s.settings.tileShadow,
+          s.settings && s.settings.tileBorder, s.settings && s.settings.tilePad,
+          s.settings && s.settings.tileBlur, s.settings && s.settings.alpha,
+          s.settings && s.settings.radius]);
       } catch (e) { return ''; }
     };
     let last = tileSig();

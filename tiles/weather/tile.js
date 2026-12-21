@@ -90,10 +90,11 @@
       const off = W.onChange(() => {
         if (el.isConnected) Tiles.refreshTile(t.id);
       });
-      /* 磁贴重绘会重新 bind：旧订阅必须先解绑，
-         否则挂 N 次就有 N 个回调，一次数据变化触发 N 次重绘。 */
-      if (W._tileOff) { try { W._tileOff(); } catch (e) { /* 忽略 */ } }
-      W._tileOff = off;
+      /* 磁贴重绘会重新 bind：旧订阅必须先解绑，否则一次数据变化触发 N 次重绘。
+         v1.0.26 起解绑函数挂在磁贴节点上，由 Tiles 统一回收；
+         不再用全局 _tileOff（多颗天气磁贴时它会互相顶掉）。 */
+      if (el.__tileOff) { try { el.__tileOff(); } catch (e) { /* 忽略 */ } }
+      el.__tileOff = off;
 
       /* 点磁贴 = 立刻刷新一次（用户最常做的是「这天气怎么没变」） */
       el.addEventListener('click', e => {

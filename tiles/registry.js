@@ -64,8 +64,25 @@
   }
 
   /* ---------------- 磁贴运行时 ---------------- */
+  /* 磁贴重绘会整块替换 DOM。绑定在系统消息 / 全局订阅上的回调如果不解绑，
+     旧节点虽然离开文档，回调还活着；下次系统推一次消息，N 个回调就是
+     N 次 refreshTile → 又绑 N 个新回调 → 指数级膨胀，表现就是「疯狂刷新」。
+     统一约定：磁贴 bind 时把解绑函数挂到 el.__tileOff，这里负责回收。 */
+  function disposeTile(el) {
+    if (!el) return;
+    try {
+      if (typeof el.__tileOff === 'function') el.__tileOff();
+    } catch (e) { /* 解绑失败不影响重绘 */ }
+    try { el.__tileOff = null; } catch (e) { /* 忽略 */ }
+  }
+
   const Tiles = {
     DEFS,
+
+    /* v1.0.26：兜底节流。磁贴自身 / 跨窗口同步 / 设置改动都可能触发
+       mountAll，短时间内重复调用只会白拆白建 DOM。force=true 仅供自测。 */
+    _lastMount: 0,
+    _lastRefresh: {},
 
     tileHTML(t) {
       const def = DEFS[t.type];
@@ -93,6 +110,9 @@
        在那里挂全套磁贴 = 白建 12 套 DOM + 定时器（天气联网 / 系统采样 / 轮询…），
        v1.0.22 起默认跳过；真正要看的桌面磁贴层（?surface=1）不受影响。 */
     mountAll(force) {
+      const now = Date.now();
+      if (force !== true && now - this._lastMount < 80) return;
+      this._lastMount = now;
       /* 桌面磁贴层（?surface=1）永远挂在 #tiles 上。
          「使用模式」(desktop / inapp) 只决定控制面板里磁贴放哪儿，
          不该影响桌面层 —— 经典模式下桌面层一旦跟着走 #wsTiles 就会早退，
@@ -114,6 +134,8 @@
         return;
       }
       if (!flow && $('#wsTiles')) $('#wsTiles').innerHTML = '';
+      /* 旧磁贴上的系统订阅先解掉，再见 */
+      $$('.tile', layer).forEach(disposeTile);
 
       /* 工作台里按尺寸从大到小排列，配合 dense 网格排得更整齐 */
       const all = flow
@@ -178,6 +200,12 @@
       const t = Store.state.tiles.find(x => x.id === id);
       const old = document.querySelector(`.tile[data-id="${id}"]`);
       if (!t || !old) return;
+      /* 同一颗磁贴在 120ms 内只重画一次。
+         多个订阅 / 多次状态通知同时到达时，避免把同一颗磁贴拆了又装。 */
+      const now = Date.now();
+      if (now - (this._lastRefresh[id] || 0) < 120) return;
+      this._lastRefresh[id] = now;
+      disposeTile(old);
       const tmp = document.createElement('div');
       tmp.innerHTML = this.tileHTML(t);
       const nu = tmp.firstElementChild;

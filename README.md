@@ -5,7 +5,7 @@ Windows 桌面美化 + 磁贴工作台。纯前端渲染，本地运行，无需
 > **English overview:** InfiniteDesk is a Windows desktop personalization and tile-workspace app: taskbar transparency and layout, Start menu styling, themes and accent colors, Windows desktop tiles, widgets, file tools and more. It runs locally with no account and no telemetry. Support: 1565603866@qq.com · Privacy Policy: [PRIVACY.md](PRIVACY.md).
 
 - 作者 / Developer：**RoutineMiku**（抖音 日常MIKU / 公众号 ACG日常）
-- 版本：1.0.25
+- 版本：1.0.26
 - 许可：见 [LICENSE.md](LICENSE.md)；隐私说明见 [PRIVACY.md](PRIVACY.md)；第三方组件见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
 
 ## 官方链接与支持 / Official & Support
@@ -493,6 +493,14 @@ set ELECTRON_RUN_AS_NODE=1 && node_modules\electron\dist\electron.exe tools\audi
 - **删掉上一版的假小组件**：v1.0.13 那个「磁贴加入小组件 → 挂在任务栏小组件按钮上方弹出玻璃面板」是自绘窗口，**并不是 Windows 小组件板**，面板样式也与系统小组件完全不同，容易被误认为已经接进系统。现已连根拔除：删掉 `js/core/widget.js`、磁贴菜单的「加入小组件」入口、`?widget=1` 宿主窗口分支、`widget:*` IPC、`taskbar.ps1 -Action widgetrect` 与整套 `.widget-mode` 样式。任务栏的「小组件按钮」开关（系统自带的天气/资讯入口）保留不动 —— 那是真功能。
 - **同时放弃 PWA/Edge 路线**：PWA 路线要求公网可安装的端点，且与 MSIX 包身份无法集成，对本场景工程上不可行。（不是「官方已弃用」——官方文档至今仍在维护那一页，别乱说。）
 - **删除开机引导**：首次启动那个「无限桌面 · 磁贴模式」引导页整体移除（HTML / JS / CSS / `onboarded` 设置项 / 菜单入口），启动后直接进控制面板。
+
+### v1.0.26（修复反复刷新 / 左上角悬浮图标 / 嵌入式透明 / 磁贴库一键方案）
+
+- **修复磁贴疯狂反复刷新**：根因是快捷开关磁贴每次重绘都重新订阅专注模式系统消息却从不退订，系统推一次状态就触发 N 次重绘、又新增 N 个订阅，指数级膨胀。现在磁贴统一用 `el.__tileOff` 挂解绑函数，磁贴替换 / 全量挂载前由注册表回收；天气磁贴也从全局单订阅改成按节点解绑，多颗天气磁贴不再互相顶掉。另外加了同一磁贴 120ms 内的重绘节流和全量挂载 80ms 防抖，归档磁贴的引擎探测重入也加了一次性标记。
+- **修复软件左上角多出的青绿色圆块**：设置页「磁贴美化」的图标误用了 `.tile` 类，正好被全局 `.tile{position:absolute}` 吸到窗口左上角、盖在侧边栏上。已改名为 `tilemat`，并给 `.shell-hero .sh-ic` 兜底锁定 `position:static`。
+- **透明磁贴升级为「嵌入式」**：桌面磁贴层里的 clear 档几乎彻底取消底色（只有原来约 1/3 的浓度）、去掉外投影和硬边框、只留极淡的壁纸采样模糊；磁贴内部的 hub 格、快捷按钮、日历格、文件夹格等也一起淡下去，不再外面透明、里面还是一块块白卡片。文字保留柔和投影，任意壁纸上都可读。
+- **磁贴库新增一键预设方案**：「设置 → 桌面磁贴」里新增四个一键按钮 —— 嵌入式透明 / 磨砂玻璃 / 清爽纯色 / 恢复默认，一次套好材质、阴影、边框、内边距和模糊；当前配置整套吻合时按钮自动点亮，手动改过任一项就不误标。跨窗口同步签名也补齐了这些字段，桌面层跟着立刻变。
+- **更新版本号**：1.0.26；样式版本 `app.css?v=137`。
 
 ### v1.0.25（透明磁贴风格 / 桌面磁贴顺滑拖动）
 

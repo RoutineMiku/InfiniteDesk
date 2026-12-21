@@ -6,8 +6,9 @@ const path = require('path');
 const fs = require('fs');
 const ROOT = path.resolve(__dirname, '..');
 const ROOT_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-const p = path.join(ROOT, 'dist', 'installer', 'win-unpacked', 'resources', 'app.asar');
-const UNPACKED = path.join(ROOT, 'dist', 'installer', 'win-unpacked', 'resources', 'app.asar.unpacked');
+/* 正常走 dist/installer；构建目录被占用时可用 ID_ASAR 指向备用输出目录 */
+const p = process.env.ID_ASAR || path.join(ROOT, 'dist', 'installer', 'win-unpacked', 'resources', 'app.asar');
+const UNPACKED = path.join(path.dirname(p), 'app.asar.unpacked');
 
 const files = asar.listPackage(p);
 console.log('asar entries = ' + files.length);
@@ -473,7 +474,7 @@ const checks = [
   ['vpn: 核心探测 mihomo / clash / sing-box', /mihomo/.test(code(vpnMain)) && /clash/.test(code(vpnMain)) && /sing-box/.test(code(vpnMain)) && /clash-verge-service/.test(code(vpnMain))],
   ['vpn: controller API 只允许本机路径', /CONTROLLER_HOST = '127\.0\.0\.1'/.test(code(vpnMain)) && /CONTROLLER_PORT = 9097/.test(code(vpnMain)) && /external-controller/.test(code(vpnMain))],
   ['vpn: 窗口顶部有合规声明', /合法授权/.test(vpnFeat) && /法律法规/.test(vpnFeat)],
-  ['vpn: 随包分发内置内核（extraFiles → resources/vpn-core）', fs.existsSync(path.join(ROOT, 'dist', 'installer', 'win-unpacked', 'resources', 'vpn-core', 'mihomo.exe')) && fs.existsSync(path.join(ROOT, 'dist', 'installer', 'win-unpacked', 'resources', 'vpn-core', 'LICENSE'))],
+  ['vpn: 随包分发内置内核（extraFiles → resources/vpn-core）', fs.existsSync(path.join(path.dirname(p), 'vpn-core', 'mihomo.exe')) && fs.existsSync(path.join(path.dirname(p), 'vpn-core', 'LICENSE'))],
   ['vpn: 内核目录定位（打包态 resources / 开发态仓库根）', /process\.resourcesPath/.test(code(vpnMain)) && /'vpn-core'/.test(code(vpnMain))],
   ['vpn: 内置核心优先级最高并带 bundled 标记', /bundledCore\(\)/.test(code(vpnMain)) && /bundled: true/.test(code(vpnMain))],
   ['vpn: 启动前清残留 + 端口占用检查', /readStalePid/.test(code(vpnMain)) && /portBusy/.test(code(vpnMain)) && /pidAlive/.test(code(vpnMain))],
@@ -524,6 +525,18 @@ const checks = [
   ['css: 拖动磁贴提升到合成层', /\.tile\.dragging\{[^}]*will-change: transform/.test(css)],
   ['desktop: 拖动用 transform 位移 + rAF 合并 + 缓存边界', /translate3d/.test(code(read('js/core/desktop.js'))) && /requestAnimationFrame/.test(code(read('js/core/desktop.js'))) && /const b = this\.bounds\(\)/.test(code(read('js/core/desktop.js')))],
   ['desktop: 参考线复用 hideGuides + guide 节点复用', /hideGuides\(\)/.test(code(read('js/core/desktop.js'))) && /layer\.querySelector\('.guide\.' \+ dir\)/.test(code(read('js/core/desktop.js')))],
+
+  // ⑯ v1.0.26：反复刷新 / 左上角悬浮物 / 嵌入式透明 / 磁贴库一键方案
+  ['tiles: 磁贴替换时统一解绑系统订阅', /function disposeTile/.test(code(read('tiles/registry.js'))) && /disposeTile\(old\)/.test(code(read('tiles/registry.js'))) && /__tileOff/.test(code(read('tiles/registry.js')))],
+  ['quick: 专注模式订阅挂在磁贴节点上可退订', /el\.__tileOff = br0\.onFocusState/.test(code(read('tiles/quick/tile.js')))],
+  ['weather: 天气订阅按磁贴节点解绑', /el\.__tileOff = off/.test(code(read('tiles/weather/tile.js')))],
+  ['tiles: 全量挂载与单颗重绘都有防抖节流', /now - this\._lastMount < 80/.test(code(read('tiles/registry.js'))) && /now - \(this\._lastRefresh\[id\]/.test(code(read('tiles/registry.js')))],
+  ['tilemenu: 归档探测重入一次性标记', /!this\._archiveProbe/.test(code(read('js/features/tilemenu.js'))) && /this\._archiveProbe = true/.test(code(read('js/features/tilemenu.js')))],
+  ['index: 设置页图标不再误用 .tile 类', /look-hero-ic tilemat/.test(index) && !/look-hero-ic tile"/.test(index)],
+  ['css: 桌面层嵌入式透明弱化内部小卡片', /html\.surface-mode\[data-tilestyle="clear"\] \.tile \.hub-cell/.test(css) && /box-shadow: inset 0 1px 0 rgba\(255,255,255,\.055\)/.test(css)],
+  ['index: 磁贴库有一键预设方案四按钮', /id="tilePresetGrid"/.test(index) && /data-tilepreset="embed"/.test(index) && /data-tilepreset="frost"/.test(index)],
+  ['panels: 一键方案方法与事件绑定', /applyTilePreset\(name\)/.test(code(panels)) && /b\.dataset\.tilepreset/.test(code(panels))],
+  ['sync: 跨窗口同步签名含材质/阴影/边框/模糊', /tileShadow/.test(code(app)) && /tileBorder/.test(code(read('js/core/surface.js'))) && /tileBlur/.test(code(read('js/core/surface.js')))],
 ];
 let bad = 0;
 for (const [name, ok] of checks) {

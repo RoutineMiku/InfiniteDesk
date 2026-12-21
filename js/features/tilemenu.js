@@ -93,10 +93,17 @@
       const variants = t.type === 'custom' ? ['default', 'min'] : ['glass', 'min', 'neon'];
       if (!variants.includes(cur)) variants.unshift(cur);
 
-      /* 压缩格式要按本机真实引擎给选项：探测完重画一次 */
-      if (t && t.type === 'archive' && !Archive.probed()) {
+      /* 压缩格式要按本机真实引擎给选项：探测完重画一次。
+         v1.0.26：加一次性标记。探测如果没把 probed() 置真（桥接缺失 /
+         引擎返回异常），旧代码每次 render 都会再探一次、再 render 一次，
+         就会陷入「快捷设置面板自己刷自己」的循环。 */
+      if (t && t.type === 'archive' && !Archive.probed() && !this._archiveProbe) {
+        this._archiveProbe = true;
         Archive.probe().then(() => {
-          if (this.cur === t) { this.render(); this.position(); }
+          this._archiveProbe = false;
+          if (this.cur === t && $('#tilepop').classList.contains('open')) {
+            this.render(); this.position();
+          }
         });
       }
 

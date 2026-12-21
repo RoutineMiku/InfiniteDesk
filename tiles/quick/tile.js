@@ -99,7 +99,10 @@
       /* 专注模式的真实状态由主进程推回来 */
       const br0 = global.InfiniteDeskBridge;
       if (br0 && typeof br0.onFocusState === 'function') {
-        br0.onFocusState(msg => {
+        /* v1.0.26：以前这里每次重绘都直接订阅、从不退订。
+           专注模式推一次状态 → N 个回调 → N 次 refreshTile → 又多 N 个回调，
+           磁贴于是疯狂反复刷新。把退订函数交给 Tiles 统一回收。 */
+        el.__tileOff = br0.onFocusState(msg => {
           focusOn = !!(msg && msg.hidden);
           if (el.isConnected) Tiles.refreshTile(t.id);
         });

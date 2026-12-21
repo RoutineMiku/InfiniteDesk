@@ -9,7 +9,7 @@
 <meta name="description" content="无限桌面 InfiniteDesk — Windows 11 桌面美化与磁贴工作台">
 <title>InfiniteDesk · 无限桌面</title>
 <link rel="icon" href="brand/infinitedesk-256.png">
-<link rel="stylesheet" href="css/app.css?v=136">
+<link rel="stylesheet" href="css/app.css?v=137">
 <!-- 磁贴样式：与 tiles/<类型>/ 一一对应 -->
 <link rel="stylesheet" href="tiles/weather/tile.css">
 <link rel="stylesheet" href="tiles/music/tile.css">
@@ -314,6 +314,15 @@
           </div>
           <div class="muted" id="wboardStatus" style="margin-top:8px">检查中…</div>
 
+          <h3>一键预设方案</h3>
+          <p class="muted">一次套用整套磁贴材质与观感。推荐「嵌入式透明」：磁贴几乎不留底色，像直接长在桌面壁纸里。</p>
+          <div class="tile-preset-grid" id="tilePresetGrid">
+            <button class="tile-preset on" data-tilepreset="embed"><span class="tpv tpv-embed"></span><b>嵌入式透明</b><small>融入壁纸 · 无边框无投影</small></button>
+            <button class="tile-preset" data-tilepreset="frost"><span class="tpv tpv-frost"></span><b>磨砂玻璃</b><small>毛玻璃 · 柔和层次</small></button>
+            <button class="tile-preset" data-tilepreset="clean"><span class="tpv tpv-clean"></span><b>清爽纯色</b><small>零模糊 · 省性能</small></button>
+            <button class="tile-preset" data-tilepreset="default"><span class="tpv tpv-default"></span><b>恢复默认</b><small>回到标准玻璃磁贴</small></button>
+          </div>
+
           <h3>磁贴样式</h3>
           <p class="muted">点一下直接放到 Windows 桌面，桌面上立刻出现这个磁贴。</p>
           <div class="tg-grid" id="tileGallery"></div>
@@ -332,7 +341,7 @@
         <!-- 4.5 磁贴美化（v1.0.21：所有磁贴统一风格） -->
         <div class="sec" data-sec="tilelook" hidden>
           <div class="shell-hero">
-            <span class="sh-ic look-hero-ic tile"><svg class="ic"><use href="#i-grid"/></svg></span>
+            <span class="sh-ic look-hero-ic tilemat"><svg class="ic"><use href="#i-grid"/></svg></span>
             <div class="sh-main"><b>磁贴统一风格</b><small>一次设置，软件里所有磁贴（天气 / 音乐 / 日历 / 便签 / 文件夹…）统一用同一套材质、阴影、边框与内边距；预览和桌面上立刻生效，并可随预设一起保存。</small></div>
             <span class="tag" id="tileLookTag">玻璃</span>
           </div>
@@ -1031,7 +1040,7 @@
             <div>
               <h2>无限桌面 <span>InfiniteDesk</span></h2>
               <p>让 Windows 11 变成你想要的样子。</p>
-              <div class="about-meta"><span>版本 1.0.25</span><span>·</span><span>Windows 11 / 10 64 位</span><span>·</span><span>本地优先</span></div>
+              <div class="about-meta"><span>版本 1.0.26</span><span>·</span><span>Windows 11 / 10 64 位</span><span>·</span><span>本地优先</span></div>
             </div>
           </div>
 
@@ -1096,7 +1105,7 @@
               </div>
             </div>
           </div>
-          <p class="fineprint">© 2026 RoutineMiku · 无限桌面 InfiniteDesk 1.0.25 · 本页面所示商标归其各自所有者，仅作兼容性说明。</p>
+          <p class="fineprint">© 2026 RoutineMiku · 无限桌面 InfiniteDesk 1.0.26 · 本页面所示商标归其各自所有者，仅作兼容性说明。</p>
         </div>
 
       </div>

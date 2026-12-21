@@ -500,6 +500,19 @@
       root.dataset.tilepad = s.tilePad || 'standard';
       root.dataset.tileblur = s.tileBlur || 'standard';
       root.style.setProperty('--tile-pad', ({ compact: '10px', standard: '14px', roomy: '18px' })[s.tilePad || 'standard']);
+      /* 磁贴库里的一键方案：只有当前配置整套吻合时才点亮，手动改过就不冒充 */
+      const MATCH = {
+        embed: ['clear', 'none', 'none', 'compact', 'soft'],
+        frost: ['liquid', 'standard', 'subtle', 'standard', 'soft'],
+        clean: ['solid', 'none', 'subtle', 'standard', 'off'],
+        default: ['glass', 'standard', 'subtle', 'standard', 'standard']
+      };
+      $$('#tilePresetGrid .tile-preset').forEach(b => {
+        const m = MATCH[b.dataset.tilepreset];
+        if (!m) return;
+        b.classList.toggle('on', m[0] === root.dataset.tilestyle && m[1] === root.dataset.tileshadow &&
+          m[2] === root.dataset.tileborder && m[3] === root.dataset.tilepad && m[4] === root.dataset.tileblur);
+      });
       this.paintTileLook();
     },
 
@@ -706,6 +719,12 @@
         return false;
       };
       const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+      /* ---------- 磁贴库 · 一键预设方案 ---------- */
+      $('#tilePresetGrid')?.addEventListener('click', e => {
+        const b = e.target.closest('.tile-preset[data-tilepreset]');
+        if (b) this.applyTilePreset(b.dataset.tilepreset);
+      });
 
       /* ---------- 磁贴统一风格 ---------- */
       $('#tileStyleGrid')?.addEventListener('click', e => {
@@ -1703,6 +1722,24 @@
     addTileToDesk(type) {
       if (global.Library && Library.addToDesktop) return Library.addToDesktop(type);
       if (global.Desktop && Desktop.addTile) Desktop.addTile(type, { desk: true });
+    },
+
+    /** v1.0.26：磁贴库里的一键预设方案。
+        一次把材质 / 阴影 / 边框 / 内边距 / 模糊配好，不用去「磁贴美化」逐项调。 */
+    applyTilePreset(name) {
+      const s = Store.state.settings;
+      const P = {
+        embed:   { tileStyle: 'clear',  alpha: 66, radius: 22, tileShadow: 'none',     tileBorder: 'none',   tilePad: 'compact', tileBlur: 'soft' },
+        frost:   { tileStyle: 'liquid', alpha: 74, radius: 24, tileShadow: 'standard', tileBorder: 'subtle', tilePad: 'standard', tileBlur: 'soft' },
+        clean:   { tileStyle: 'solid',  alpha: 96, radius: 18, tileShadow: 'none',     tileBorder: 'subtle', tilePad: 'standard', tileBlur: 'off' },
+        default: { tileStyle: 'glass',  alpha: 66, radius: 24, tileShadow: 'standard', tileBorder: 'subtle', tilePad: 'standard', tileBlur: 'standard' }
+      }[name];
+      if (!P) return;
+      Object.assign(s, P);
+      Store.save();
+      this.applyAll();
+      $$('#tilePresetGrid .tile-preset').forEach(b => b.classList.toggle('on', b.dataset.tilepreset === name));
+      toast(T('已应用磁贴方案') + ' · ' + T(({ embed: '嵌入式透明', frost: '磨砂玻璃', clean: '清爽纯色', default: '恢复默认' })[name]));
     },
 
     /** v1.0.20：设置 › 桌面应用 —— 把「能放到 Windows 桌面的东西」集中在一处：

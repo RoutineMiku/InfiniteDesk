@@ -1610,7 +1610,7 @@ input[type=range]::-webkit-slider-thumb{
   background:linear-gradient(135deg,rgba(108,92,231,.12),rgba(14,165,233,.07));
 }
 
-.sh-ic{ width:36px; height:36px; border-radius:11px; flex:none; display:grid; place-items:center; color:#fff; background:linear-gradient(150deg,#8B7BFF,#5B4BE8); box-shadow:0 8px 18px -8px rgba(91,75,232,.7); }
+.sh-ic{ width:36px; height:36px; border-radius:11px; flex:none; display:grid; place-items:center; color:#fff; background:linear-gradient(150deg,#8B7BFF,#5B4BE8); box-shadow:0 8px 18px -8px rgba(91,75,232,.7); position:static; }
 
 .sh-ic .ic{ width:19px; height:19px; }
 
@@ -3236,6 +3236,29 @@ html[data-preset="neon"] .app-main .row{ border-bottom-color:rgba(255,255,255,.0
 }
 html[data-preset="neon"] .app-main .surf-note{ background: rgba(255,255,255,.06); }
 
+/* ---------- 磁贴库 · 一键预设方案 ---------- */
+.tile-preset-grid{
+  display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr));
+  gap:10px; margin:10px 0 18px;
+}
+.tile-preset{
+  display:flex; align-items:center; gap:10px; text-align:left;
+  padding:11px 12px; border-radius:14px; cursor:pointer;
+  border:1.5px solid rgba(23,21,40,.08); background:rgba(255,255,255,.62);
+  transition:border-color .16s, background .16s, transform .16s;
+}
+.tile-preset:hover{ transform:translateY(-1px); border-color:rgba(108,92,231,.45); }
+.tile-preset.on{ border-color:var(--accent); background:var(--accent-soft); }
+.tile-preset b{ display:block; font-size:11.5px; color:var(--ink); }
+.tile-preset small{ display:block; font-size:9.5px; color:var(--ink-3); margin-top:2px; }
+.tpv{ width:30px; height:30px; border-radius:9px; flex:none; display:block; }
+.tpv-embed{ background:linear-gradient(145deg,#A7F3D0,#93C5FD); border:1px solid rgba(255,255,255,.7); box-shadow:none; }
+.tpv-frost{ background:linear-gradient(145deg,rgba(255,255,255,.82),rgba(190,200,255,.55)); border:1px solid rgba(255,255,255,.9); box-shadow:0 4px 10px -6px rgba(28,18,72,.4); }
+.tpv-clean{ background:#F8FAFD; border:1px solid rgba(23,21,40,.12); }
+.tpv-default{ background:linear-gradient(145deg,rgba(255,255,255,.9),rgba(108,92,231,.28)); border:1px solid rgba(255,255,255,.9); }
+html[data-preset="neon"] .tile-preset{ background:rgba(255,255,255,.055); border-color:rgba(255,255,255,.1); }
+html[data-preset="neon"] .tile-preset.on{ background:rgba(139,92,246,.18); border-color:var(--accent); }
+
 /* ---------- 磁贴样式画廊 ---------- */
 .tg-grid{
   display:grid; grid-template-columns:repeat(auto-fill, minmax(104px, 1fr));
@@ -4060,14 +4083,48 @@ html[data-preset="neon"][data-tilestyle="clear"] .tile{
   border-color: rgba(255,255,255,.14);
   text-shadow: 0 1px 3px rgba(0,0,0,.7), 0 0 12px rgba(0,0,0,.35);
 }
-/* 桌面磁贴层：壁纸是用户自己的，透明档再淡一些，边界只剩一圈微光 */
+/* 桌面磁贴层：v1.0.26「嵌入式」——不再是一块浮在壁纸上的玻璃板，
+   而是像直接长在桌面底层：底色几乎为零、去掉外投影与硬边框，
+   只留极淡的壁纸采样模糊；内容保留柔和文字投影保证任意壁纸上可读。 */
 html.surface-mode[data-tilestyle="clear"] .tile{
-  background: rgba(var(--tile-rgb), calc(var(--alpha) * .12));
-  border-color: rgba(255,255,255,.17);
-  box-shadow: 0 8px 24px -14px rgba(8,6,24,.24), inset 0 0 0 1px rgba(255,255,255,.10);
+  background: rgba(var(--tile-rgb), calc(var(--alpha) * .045));
+  border-color: rgba(255,255,255,.085);
+  backdrop-filter: blur(2px) saturate(108%); -webkit-backdrop-filter: blur(2px) saturate(108%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.055);
+  text-shadow: 0 1px 2px rgba(0,0,0,.6), 0 0 14px rgba(0,0,0,.22);
 }
 html.surface-mode[data-tilestyle="clear"] .tile:hover{
-  background: rgba(var(--tile-rgb), calc(var(--alpha) * .24));
+  background: rgba(var(--tile-rgb), calc(var(--alpha) * .12));
+  border-color: rgba(255,255,255,.18);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12);
+}
+/* 磁贴内部的「小卡片」也要一起融进去，否则外面透明了、里面还是一块块白格 */
+html.surface-mode[data-tilestyle="clear"] .tile .hub-cell,
+html.surface-mode[data-tilestyle="clear"] .tile .fg-item,
+html.surface-mode[data-tilestyle="clear"] .tile .tbt,
+html.surface-mode[data-tilestyle="clear"] .tile .qt,
+html.surface-mode[data-tilestyle="clear"] .tile .trash-item,
+html.surface-mode[data-tilestyle="clear"] .tile .op-row,
+html.surface-mode[data-tilestyle="clear"] .tile .cal-day,
+html.surface-mode[data-tilestyle="clear"] .tile .bf-item,
+html.surface-mode[data-tilestyle="clear"] .tile .tip-card,
+html.surface-mode[data-tilestyle="clear"] .tile .tw-now,
+html.surface-mode[data-tilestyle="clear"] .tile .tw-hours{
+  background: rgba(255,255,255,.065);
+  border-color: rgba(255,255,255,.10);
+  box-shadow: none;
+}
+html.surface-mode[data-tilestyle="clear"] .tile .hub-cell:hover,
+html.surface-mode[data-tilestyle="clear"] .tile .fg-item:hover,
+html.surface-mode[data-tilestyle="clear"] .tile .tbt:hover,
+html.surface-mode[data-tilestyle="clear"] .tile .qt:hover,
+html.surface-mode[data-tilestyle="clear"] .tile .trash-item:hover{
+  background: rgba(255,255,255,.14);
+}
+html.surface-mode[data-tilestyle="clear"] .tile .tile-dot{
+  background: rgba(255,255,255,.10);
+  border-color: rgba(255,255,255,.18);
+  opacity: .55;
 }
 
 /* 背景模糊（solid / paper / clear 自带材质，这里的规则只影响其余材质） */
@@ -4120,7 +4177,10 @@ html[data-uifont]:not([data-uifont="system"]) textarea{
 /* ---------- 设置页通用：图标 / 字体 / 磁贴美化 ---------- */
 .look-hero-ic{ background: linear-gradient(150deg,#22D3EE,#6366F1); }
 .look-hero-ic.font{ background: linear-gradient(150deg,#F472B6,#8B5CF6); }
-.look-hero-ic.tile{ background: linear-gradient(150deg,#34D399,#0EA5E9); }
+/* 这里以前叫 .tile，正好撞上全局 .tile{position:absolute}：
+   图标被吸到窗口左上角盖住侧边栏。改名 tilemat，并兜底锁死定位。 */
+.look-hero-ic.tilemat{ background: linear-gradient(150deg,#34D399,#0EA5E9); }
+.shell-hero .sh-ic{ position:static !important; }
 .look-sub{ font-size: 10.5px; color: var(--ink-3); line-height: 1.55; margin: -2px 0 10px; }
 .look-state{ font-size: 10.5px; color: var(--ink-3); margin-top: 8px; line-height: 1.5; }
 .look-tag{ display: inline-flex; align-items: center; gap: 4px; font-size: 9.5px; font-weight: 700; color: var(--accent);
