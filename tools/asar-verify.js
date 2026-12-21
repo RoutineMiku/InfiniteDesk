@@ -516,6 +516,14 @@ const checks = [
   ['apps/vpn: 桌面应用与深链都能打开 VPN 面板', /key === 'vpn' && global\.VPN/.test(code(read('js/features/apps.js'))) && /pop === 'vpn' && global\.VPN/.test(code(app))],
   ['vpn: yml 文件添加内容优先 + 文件对话框带 parent', /payload\.content/.test(code(read('electron/vpn.js'))) && /dialogOpts\.parent = parent/.test(code(read('electron/vpn.js')))],
   ['folder: 小文件夹磁贴有添加应用按钮且双击启动去抖', /data-f-addapp/.test(code(read('tiles/folder/tile.js'))) && /launchApp\._busy/.test(code(read('tiles/folder/tile.js')))],
+
+  // ⑮ v1.0.25：透明磁贴风格 / 桌面磁贴顺滑拖动
+  ['index: 材质风格有透明 clear 选项', /data-tilestyle="clear"/.test(index) && /透明/.test(index)],
+  ['panels: 磁贴风格名称表含 clear', /clear: '透明'/.test(code(panels))],
+  ['css: 透明磁贴 clear 材质（含桌面层专属弱化）', /html\[data-tilestyle="clear"\] \.tile/.test(css) && /html\.surface-mode\[data-tilestyle="clear"\] \.tile/.test(css) && /text-shadow/.test(css)],
+  ['css: 拖动磁贴提升到合成层', /\.tile\.dragging\{[^}]*will-change: transform/.test(css)],
+  ['desktop: 拖动用 transform 位移 + rAF 合并 + 缓存边界', /translate3d/.test(code(read('js/core/desktop.js'))) && /requestAnimationFrame/.test(code(read('js/core/desktop.js'))) && /const b = this\.bounds\(\)/.test(code(read('js/core/desktop.js')))],
+  ['desktop: 参考线复用 hideGuides + guide 节点复用', /hideGuides\(\)/.test(code(read('js/core/desktop.js'))) && /layer\.querySelector\('.guide\.' \+ dir\)/.test(code(read('js/core/desktop.js')))],
 ];
 let bad = 0;
 for (const [name, ok] of checks) {

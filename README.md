@@ -5,7 +5,7 @@ Windows 桌面美化 + 磁贴工作台。纯前端渲染，本地运行，无需
 > **English overview:** InfiniteDesk is a Windows desktop personalization and tile-workspace app: taskbar transparency and layout, Start menu styling, themes and accent colors, Windows desktop tiles, widgets, file tools and more. It runs locally with no account and no telemetry. Support: 1565603866@qq.com · Privacy Policy: [PRIVACY.md](PRIVACY.md).
 
 - 作者 / Developer：**RoutineMiku**（抖音 日常MIKU / 公众号 ACG日常）
-- 版本：1.0.24
+- 版本：1.0.25
 - 许可：见 [LICENSE.md](LICENSE.md)；隐私说明见 [PRIVACY.md](PRIVACY.md)；第三方组件见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
 
 ## 官方链接与支持 / Official & Support
@@ -493,6 +493,12 @@ set ELECTRON_RUN_AS_NODE=1 && node_modules\electron\dist\electron.exe tools\audi
 - **删掉上一版的假小组件**：v1.0.13 那个「磁贴加入小组件 → 挂在任务栏小组件按钮上方弹出玻璃面板」是自绘窗口，**并不是 Windows 小组件板**，面板样式也与系统小组件完全不同，容易被误认为已经接进系统。现已连根拔除：删掉 `js/core/widget.js`、磁贴菜单的「加入小组件」入口、`?widget=1` 宿主窗口分支、`widget:*` IPC、`taskbar.ps1 -Action widgetrect` 与整套 `.widget-mode` 样式。任务栏的「小组件按钮」开关（系统自带的天气/资讯入口）保留不动 —— 那是真功能。
 - **同时放弃 PWA/Edge 路线**：PWA 路线要求公网可安装的端点，且与 MSIX 包身份无法集成，对本场景工程上不可行。（不是「官方已弃用」——官方文档至今仍在维护那一页，别乱说。）
 - **删除开机引导**：首次启动那个「无限桌面 · 磁贴模式」引导页整体移除（HTML / JS / CSS / `onboarded` 设置项 / 菜单入口），启动后直接进控制面板。
+
+### v1.0.25（透明磁贴风格 / 桌面磁贴顺滑拖动）
+
+- **新增透明磁贴风格**：设置 → 外观与主题 → 磁贴统一风格 的「材质风格」里新增第七档 **透明（clear）**。它几乎不带底色，只留一圈极淡描边与很轻的模糊/投影勾勒边界，壁纸直接透上来；文字带柔和投影，保证在任意壁纸上都读得清。挂到 Windows 桌面时会自动再淡一档，磁贴真正融进你的壁纸，不再是一块块浮在上面的白板。透明档同样可被预设保存、随方案一键切换，与其它风格一样受圆角/内边距/阴影/边框设置控制。
+- **桌面磁贴拖动更顺滑**：拖动期间磁贴只走 `transform`（合成层位移，不触发逐帧重排重绘），并用 `requestAnimationFrame` 把高频指针事件合并到每帧一次；画布边界在按下时缓存一次，不再每次移动都读布局；对齐参考线改为复用同一组节点。多颗磁贴、霓虹玻璃等重材质下拖拽明显更跟手，松手落点仍与指针完全一致。
+- **更新版本号**：1.0.25；样式版本 `app.css?v=136`。
 
 ### v1.0.24（视频时间戳 / VPN yml / 系统打开方式 / 文件夹应用 / 磁贴刷新）
 

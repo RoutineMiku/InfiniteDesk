@@ -87,7 +87,7 @@
       uiFont: 'system',      // 本应用界面字体：system | yahei | dengxian | kaiti | simsun
 
       /* ---- v1.0.21 磁贴统一风格（所有磁贴共用，见 html[data-tilestyle]） ---- */
-      tileStyle: 'glass',    // glass | liquid | solid | outline | neon | paper
+      tileStyle: 'glass',    // glass | liquid | solid | outline | neon | paper | clear
       tileShadow: 'standard', // none | soft | standard | strong
       tileBorder: 'subtle',  // none | subtle | strong | accent
       tilePad: 'standard',   // compact | standard | roomy

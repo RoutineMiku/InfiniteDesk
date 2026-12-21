@@ -11,7 +11,7 @@
   const PRESET_CYCLE = ['mac', 'win', 'min', 'neon'];
 
   /* v1.0.21：磁贴统一风格 / 图标 / 字体 / 壁纸 / 预设分组 的中文名表 */
-  const TILE_STYLE_NAME = { glass: '玻璃', liquid: '液态玻璃', solid: '纯色', outline: '描边', neon: '霓虹', paper: '纸感' };
+  const TILE_STYLE_NAME = { glass: '玻璃', liquid: '液态玻璃', solid: '纯色', outline: '描边', neon: '霓虹', paper: '纸感', clear: '透明' };
   const TILE_SHADOW_NAME = { none: '无阴影', soft: '轻柔', standard: '标准', strong: '立体' };
   const TILE_BORDER_NAME = { none: '无边框', subtle: '细边', strong: '亮边', accent: '强调色' };
   const TILE_PAD_NAME = { compact: '紧凑', standard: '标准', roomy: '宽松' };

@@ -414,7 +414,7 @@ function start() {
       const q = sec => d.querySelector('#settings .sec[data-sec="' + sec + '"]');
       const tl = q('tilelook'), il = q('iconlook'), fl = q('fontlook');
       return !!tl && !!il && !!fl &&
-        tl.querySelectorAll('.ts-card[data-tilestyle]').length === 6 &&
+        tl.querySelectorAll('.ts-card[data-tilestyle]').length === 7 &&
         !!tl.querySelector('#tileStylePrev') &&
         il.querySelectorAll('[data-set="iconShape"] button').length === 5 &&
         il.querySelectorAll('[data-set="iconPlate"] button').length === 6 &&
@@ -436,6 +436,32 @@ function start() {
       const prevTile = !!d.querySelector('#tileStylePrev .tile');
       Object.assign(s, bak); w.Store.save(); P.applyAll();
       return on && lit && prevTile;
+    });
+    t('ui: 透明磁贴风格 clear 可选且即时生效', () => {
+      const P = w.Panels, s = w.Store.state.settings;
+      const bak = s.tileStyle;
+      const card = d.querySelector('#tileStyleGrid .ts-card[data-tilestyle="clear"]');
+      if (!card || !/透明/.test(card.textContent)) { return false; }
+      s.tileStyle = 'clear'; w.Store.save(); P.applyAll();
+      const de = d.documentElement;
+      const on = de.dataset.tilestyle === 'clear' && card.classList.contains('on');
+      const tile = $('.tile');
+      const cs = tile ? w.getComputedStyle(tile) : null;
+      /* getComputedStyle 返回的是「实时」对象，必须先把值读成字符串再还原风格 */
+      const bg = cs ? cs.backgroundColor : '';
+      const ts = cs ? cs.textShadow : '';
+      const translucid = /rgba\(/.test(bg) && !/,\s*1\)/.test(bg);
+      const shadow = ts !== 'none' && /px/.test(ts);
+      s.tileStyle = bak; w.Store.save(); P.applyAll();
+      return on && translucid && shadow;
+    });
+    t('ui: 拖动磁贴进入合成层（will-change:transform）', () => {
+      const tile = $('.tile');
+      if (!tile) return false;
+      tile.classList.add('dragging');
+      const wc = w.getComputedStyle(tile).willChange;
+      tile.classList.remove('dragging');
+      return /transform/.test(wc);
     });
     t('ui: 预设页按 Mac 家族分组并展示图标 / 字体 / 磁贴标签', () => {
       w.Panels.openSettings('schemes');

@@ -130,14 +130,17 @@
         let res = { cols: Math.max(1, t.w || 1), rows: Math.max(1, t.h || 1) };
         let last = { lx: start.lx, ly: start.ly };
 
-        const move = ev => {
+        /* v1.0.25 顺滑拖动：
+           · 拖动期间只写 transform（合成层，不触发重排/重绘），left/top 保持起点不动；
+             松手时清掉 transform 再一次性写回最终 left/top，配合 no-anim 无跳变。
+           · pointermove 高频事件用 requestAnimationFrame 合并到每帧一次，不重复算。
+           · 画布边界在 pointerdown 时缓存一次（拖动中窗口尺寸不会变），省掉每帧读布局。
+           · 参考线复用同一组节点，不再每次 move 都删除整个图层再重建。 */
+        const b = this.bounds();
+        let raf = 0, pendingEv = null;
+
+        const apply = ev => {
           const dx = ev.clientX - start.mx, dy = ev.clientY - start.my;
-          if (!armed) {
-            if (Math.abs(dx) <= THRESHOLD && Math.abs(dy) <= THRESHOLD) return;
-            armed = true;
-            el.classList.add(isGrip ? 'resizing' : 'dragging');
-          }
-          const b = this.bounds();
 
           if (isGrip) {
             /* 缩放：直接按网格单元吸附（像素级自由尺寸没法存档，也让人对不齐） */
@@ -160,6 +163,7 @@
           const rawX = clamp(start.lx + dx, 8, Math.max(8, b.w - start.w - 8));
           const rawY = clamp(start.ly + dy, 8, Math.max(8, b.h - start.h - 8));
           const snapOn = !!Store.state.settings.snap;
+          let targetX, targetY;
 
           if (snapOn) {
             /* 网格吸附：按松手后的左上角找最近的网格单元，整格移动 */
@@ -167,22 +171,40 @@
             const r = clamp(Math.round((rawY - OY) / (UNIT + GAP)), 0, Math.max(0, b.rows - (t.h || 1)));
             const sx = gx(c), sy = gy(r);
             last = { lx: sx, ly: sy, col: c, row: r };
-            el.style.left = (sx + ox) + 'px';
-            el.style.top = (sy + oy) + 'px';
+            targetX = sx; targetY = sy;
             /* 与相邻磁贴边线重合时显示参考线（对齐了就给点反馈） */
-            this.clearGuides();
+            this.hideGuides();
             this.alignGuides(sx, sy, start.w, start.h, t.id);
           } else {
             /* 自由移动：留在鼠标下方，只被邻近磁贴的边线 / 中线磁吸 */
-            el.style.left = (rawX + ox) + 'px';
-            el.style.top = (rawY + oy) + 'px';
-            this.clearGuides();
             const m = this.magnetic(el, rawX, rawY, t.id, start.w, start.h);
             last = { lx: m.x, ly: m.y };
+            targetX = m.x; targetY = m.y;
           }
+          /* 合成层位移 = 目标屏幕坐标 − 起点屏幕坐标（left/top 仍是起点） */
+          el.style.transform = 'translate3d(' + ((targetX + ox) - start.x) + 'px,' + ((targetY + oy) - start.y) + 'px,0)';
+        };
+
+        const flush = ev => {
+          if (raf) { cancelAnimationFrame(raf); raf = 0; }
+          if (pendingEv) apply(ev || pendingEv);
+        };
+
+        const move = ev => {
+          pendingEv = ev;
+          if (!armed) {
+            const dx = ev.clientX - start.mx, dy = ev.clientY - start.my;
+            if (Math.abs(dx) <= THRESHOLD && Math.abs(dy) <= THRESHOLD) return;
+            armed = true;
+            el.classList.add(isGrip ? 'resizing' : 'dragging');
+          }
+          if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (pendingEv) apply(pendingEv); });
         };
 
         const cleanup = () => {
+          if (raf) { cancelAnimationFrame(raf); raf = 0; }
+          pendingEv = null;
+          el.style.transform = '';
           try { el.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
           el.classList.remove('dragging', 'resizing');
           this.clearGuides();
@@ -193,6 +215,8 @@
         };
 
         const up = ev => {
+          /* 用松手那一刻的坐标补算最后一帧，落点和指针完全一致 */
+          if (armed) flush(ev);
           const cancelled = ev && ev.type === 'pointercancel';
           const moved = armed || !ev || Math.abs(ev.clientX - start.mx) > 3 || Math.abs(ev.clientY - start.my) > 3;
           if (!moved) { cleanup(); return; }
@@ -243,7 +267,9 @@
             }
           }
           this.normalize(t);
+          /* 同一帧内清掉 transform 并写入最终 left/top：no-anim 抑制过渡，落点不回弹 */
           el.classList.add('no-anim');
+          el.style.transform = '';
           this.place(el, t);
           requestAnimationFrame(() => el.classList.remove('no-anim'));
           Store.save();
@@ -311,13 +337,27 @@
       if (hy != null) this.guide('h', hy + oy);
     },
 
+    /* v1.0.25：参考线节点复用 —— 拖动时每帧只改位置，不再新建/删除 DOM。
+       同方向最多一条线（magnetic/alignGuides 各只画一条 v + 一条 h）。 */
     guide(dir, pos, kind) {
       const layer = guideLayer();
-      const g = document.createElement('div');
+      let g = layer.querySelector('.guide.' + dir);
+      if (!g) {
+        g = document.createElement('div');
+        g.className = 'guide ' + dir;
+        layer.appendChild(g);
+      }
       g.className = 'guide ' + dir + (kind === 'mid' ? ' mid' : '');
+      g.style.display = '';
       if (dir === 'v') { g.style.left = pos + 'px'; g.style.top = '0'; g.style.height = '100%'; }
       else { g.style.top = pos + 'px'; g.style.left = '0'; g.style.width = '100%'; }
-      layer.appendChild(g);
+    },
+    /* 拖动中隐藏现有参考线但保留图层（避免每帧 remove 整个 fixed 图层让桌面层误判浮层） */
+    hideGuides() {
+      const layer = document.getElementById('dragGuides');
+      if (layer) layer.querySelectorAll('.guide').forEach(g => { g.style.display = 'none'; });
+      const old = $('#guides');
+      if (old) old.innerHTML = '';
     },
     clearGuides() {
       /* 整个参考线层移除（而不是只清空内容）：桌面层用它判断「有没有浮层」，
