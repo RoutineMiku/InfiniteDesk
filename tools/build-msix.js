@@ -17,7 +17,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const UNPACKED = path.join(ROOT, 'dist', 'installer', 'win-unpacked');
+const UNPACKED = process.env.ID_UNPACKED || path.join(ROOT, 'dist', 'installer', 'win-unpacked');
 const MSIX_DIR = path.join(ROOT, 'packaging', 'msix');
 const OUT_DIR = path.join(ROOT, 'dist', 'msix');
 /* 小组件提供程序（编译产物）：固定 TFM 目录，找不到时再扫 bin/Release */
@@ -155,9 +155,17 @@ function main() {
     fail('MSIX 清单缺少小组件提供程序 CLSID：' + WIDGET_GUID);
   }
 
+  // 商店版不申请 unvirtualizedResources / RegistryWriteVirtualization（政策 10.6.3）
+  const manifestNoComments = manifest.replace(/<!--[\s\S]*?-->/g, '');
+  if (/unvirtualizedResources|RegistryWriteVirtualization/i.test(manifestNoComments)) {
+    fail('MSIX 清单仍含受限能力或注册表虚拟化关闭声明，无法提交 Microsoft Store');
+  }
   fs.writeFileSync(path.join(STAGE, 'AppxManifest.xml'), manifest, 'utf8');
   // 版本标记，便于排查打进包里的是哪一版
   fs.writeFileSync(path.join(STAGE, 'VERSION.txt'), `InfiniteDesk ${pkg.version} (MSIX ${version})\n`, 'utf8');
+  // 商店版标记：主进程据此安全关闭需要写真实 HKCU 的系统级设置
+  fs.writeFileSync(path.join(STAGE, 'store-edition.json'),
+    JSON.stringify({ store: true, registryWrite: false, version }, null, 2) + '\n', 'utf8');
 
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const outName = `InfiniteDesk_${version}_x64.msix`;

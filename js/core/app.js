@@ -543,6 +543,19 @@
     const isPopup = !!(popupType && !isSurf);
 
     Store.load();
+    /* 商店版能力标注：不申请 unvirtualizedResources，系统级 HKCU 写入不可用 */
+    try {
+      const BEd = global.InfiniteDeskBridge;
+      if (BEd && BEd.system && BEd.system.edition) {
+        BEd.system.edition().then(ed => {
+          if (ed && ed.store) {
+            document.documentElement.classList.add('store-edition');
+            const note = document.getElementById('storeEditionNote');
+            if (note) note.hidden = false;
+          }
+        }).catch(() => {});
+      }
+    } catch (e) { /* 忽略 */ }
     /* --wall=<视频路径> / ?wall=：本次启动强制开启视频壁纸（端到端验证与调试） */
     const wallArg = qs0.get('wall');
     if (wallArg) {

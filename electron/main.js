@@ -29,6 +29,21 @@ if (/app\.asar(?!\.unpacked)/.test(NATIVE_DIR)) {
 }
 const PS = process.platform === 'win32' ? 'powershell.exe' : null;
 
+/* Microsoft Store 版（MSIX）：不申请 unvirtualizedResources 受限能力（政策 10.6.3），
+   因此 MSIX 默认会虚拟化 HKCU 写入。以下脚本的核心作用是修改真实 HKCU（任务栏 /
+   开始菜单 / 明暗主题 / 强调色 / 桌面图标与右键菜单 / 输入法 / 文件关联 / 系统代理），
+   在商店版里统一安全拦截，返回明确提示，避免静默失败或误导审核。
+   桌面安装版与 GitHub 绿色版没有 store-edition.json，全部功能不受影响。 */
+const STORE_EDITION = (() => {
+  try { return fs.existsSync(path.join(__dirname, '..', 'store-edition.json')); }
+  catch (e) { return false; }
+})();
+const STORE_RESTRICTED_SCRIPTS = new Set([
+  'shell.ps1', 'taskbar.ps1', 'icons.ps1', 'ime.ps1',
+  'fileassoc.ps1', 'vpn.ps1', 'startmenu.ps1'
+]);
+const STORE_RESTRICTED_MSG = 'Microsoft Store 版受商店策略限制，不支持修改系统外观/注册表设置；请从 GitHub 下载桌面安装版使用完整功能。';
+
 /* 系统级能力只走三个受控的 PowerShell 脚本，参数在主进程里白名单校验 */
 const TASKBAR_STYLES = ['opaque', 'translucent', 'full'];
 /* v1.0.11 的旧档位名映射到 v1.0.12 重新定义的三档 */
@@ -68,6 +83,9 @@ function decodePSOutput(buf) {
 
 function runPS(script, args = [], timeout = 12000) {
   return new Promise(resolve => {
+    if (STORE_EDITION && STORE_RESTRICTED_SCRIPTS.has(script)) {
+      return resolve({ ok: false, error: 'store-restricted', message: STORE_RESTRICTED_MSG });
+    }
     if (!PS) return resolve({ ok: false, error: 'unsupported-platform' });
     const file = path.join(NATIVE_DIR, script);
     if (!fs.existsSync(file)) return resolve({ ok: false, error: 'missing-script' });
@@ -1426,6 +1444,8 @@ let slimCtrl = null;       // 启动阶段的控制端进程（注入完成后�
 let slimRestartTimer = null;
 
 function slimPaths() {
+  // 商店版不做 explorer DLL 注入（政策 10.2.8 / 10.6.3）
+  if (STORE_EDITION) return null;
   let dir = path.join(__dirname, '..', 'native', 'slimtb');
   if (/app\.asar(?!\.unpacked)/.test(dir)) {
     const unpacked = dir.replace('app.asar', 'app.asar.unpacked');
@@ -2061,6 +2081,13 @@ ipcMain.handle('system:open', (_e, id) => {
   if (exe) args.push('-App', exe);
   return runPS('system.ps1', args, 10000);
 });
+/* 发行版能力：渲染层据此标注商店版不可用的系统级设置 */
+ipcMain.handle('system:edition', () => ({
+  store: STORE_EDITION,
+  registryWrite: !STORE_EDITION,
+  restrictedMessage: STORE_RESTRICTED_MSG
+}));
+
 /* ---------- 文件关联：把视频 / 解压缩登记为系统「打开方式」 ----------
    Windows 8+ 的 UserChoice 有哈希保护，程序不能静默改默认关联；
    这里只是把 InfiniteDesk 的 ProgID 写进 HKCU\Software\Classes 与各扩展名的

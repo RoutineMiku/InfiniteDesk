@@ -13,9 +13,8 @@
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
   xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
-  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap3 com rescap desktop6">
+  IgnorableNamespaces="uap uap3 com rescap">
 
   <Identity Name="{{IDENTITY_NAME}}"
             Publisher="{{PUBLISHER}}"
@@ -30,13 +29,12 @@
     <Logo>Assets\StoreLogo.png</Logo>
     <Description>{{DESCRIPTION}}</Description>
     <!--
-      无限桌面的核心功能是修改当前用户的桌面外观（任务栏 / 开始菜单 / 桌面图标 / 右键菜单 / 明暗与强调色），
-      实现方式与 Windows「设置」面板写入的是同一组 HKCU 键值，Explorer 必须能立刻读到。
-      MSIX 默认会把 HKCU 写入重定向到应用私有 hive，那样系统设置不会生效 —— 所以这里只关闭注册表写入虚拟化，
-      并声明 unvirtualizedResources 受限能力（提交时需在 Partner Center 填写用途说明，见 store/README-上架指南.md）。
-      文件 / AppData 写入保持默认的虚拟化：应用数据由系统按包隔离，卸载时自动清干净，也不需要额外权限。
+      商店版遵循 Microsoft Store 政策 10.6.3：不申请任何注册表虚拟化相关受限能力，
+      保持 MSIX 默认的注册表 / 文件系统写入虚拟化（应用数据按包隔离，卸载自动清理）。
+      因此任务栏、开始菜单、主题、强调色、桌面图标、经典右键菜单、输入法与系统代理等
+      需要写真实 HKCU 的系统级外观设置不在商店版提供；应用内磁贴、小组件、播放器、
+      文件管理、VPN 核心与工具箱均完整可用。需要完整系统美化请使用桌面安装版。
     -->
-    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
   </Properties>
 
   <Dependencies>
@@ -200,6 +198,5 @@
 
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />
-    <rescap:Capability Name="unvirtualizedResources" />
   </Capabilities>
 </Package>

@@ -670,6 +670,19 @@ html[data-preset="neon"] .win-c:hover{ background:rgba(255,255,255,.09); color:#
 
 .set-scroll{ flex:1; overflow:auto; padding:0 22px 26px; }
 
+/* Microsoft Store 版能力提示条：说明系统外观设置不可用的原因 */
+.store-edition-note{
+  display:flex; flex-direction:column; gap:5px;
+  margin:12px 0 18px; padding:12px 14px;
+  border:1px solid rgba(230,150,40,.42); border-radius:12px;
+  background:rgba(255,246,228,.86); color:#6B4708; font-size:12px; line-height:1.55;
+}
+.store-edition-note[hidden]{ display:none; }
+.store-edition-note strong{ font-size:12.5px; font-weight:700; }
+html.night .store-edition-note{
+  background:rgba(92,62,18,.35); border-color:rgba(240,180,80,.35); color:#FFE2B0;
+}
+
 .sec[hidden]{ display:none; }
 
 /* 一个分类合并了多个分区时，中间给一条分隔线，不然像是一段跑偏了 */

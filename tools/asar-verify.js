@@ -537,6 +537,18 @@ const checks = [
   ['index: 磁贴库有一键预设方案四按钮', /id="tilePresetGrid"/.test(index) && /data-tilepreset="embed"/.test(index) && /data-tilepreset="frost"/.test(index)],
   ['panels: 一键方案方法与事件绑定', /applyTilePreset\(name\)/.test(code(panels)) && /b\.dataset\.tilepreset/.test(code(panels))],
   ['sync: 跨窗口同步签名含材质/阴影/边框/模糊', /tileShadow/.test(code(app)) && /tileBorder/.test(code(read('js/core/surface.js'))) && /tileBlur/.test(code(read('js/core/surface.js')))],
+
+  // ⑰ v1.0.26 商店合规版：移除 unvirtualizedResources（政策 10.6.3）
+  ['store: MSIX 清单不申请 unvirtualizedResources / 注册表虚拟化关闭', (() => {
+    const mf = fs.readFileSync(path.join(ROOT, 'packaging', 'msix', 'AppxManifest.template.xml'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+    return !/unvirtualizedResources|RegistryWriteVirtualization/.test(mf) && /runFullTrust/.test(mf);
+  })()],
+  ['store: 构建脚本写入 store-edition.json 并校验清单', (() => {
+    const b = fs.readFileSync(path.join(ROOT, 'tools', 'build-msix.js'), 'utf8');
+    return /store-edition\.json/.test(b) && /unvirtualizedResources\|RegistryWriteVirtualization/.test(b);
+  })()],
+  ['store: 主进程拦截受限脚本并暴露 system:edition', /STORE_RESTRICTED_SCRIPTS/.test(code(read('electron/main.js'))) && /ipcMain\.handle\('system:edition'/.test(code(read('electron/main.js'))) && /edition: \(\) => ipcRenderer\.invoke\('system:edition'\)/.test(code(read('electron/preload.js')))],
+  ['store: 设置页有商店版能力说明条', /id="storeEditionNote"/.test(index) && /store-edition/.test(css) && /storeEditionNote/.test(code(app))],
 ];
 let bad = 0;
 for (const [name, ok] of checks) {

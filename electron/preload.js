@@ -111,6 +111,8 @@ contextBridge.exposeInMainWorld('InfiniteDeskBridge', {
     appList: () => ipcRenderer.invoke('system:applist'),
     /** 文件关联：{action:'status'|'set'|'remove'|'removeall', kind:'video'|'archive'} */
     fileAssoc: opts => ipcRenderer.invoke('system:fileassoc', opts || {}),
+    /** 发行版能力：{store, registryWrite, restrictedMessage}，商店版无系统注册表写入能力 */
+    edition: () => ipcRenderer.invoke('system:edition'),
     /** 本机磁盘容量（此电脑磁贴「磁盘信息」模式用）。
         主进程一直有 system:disks 这个 IPC，但之前漏了桥 —— 磁贴永远拿不到磁盘。 */
     disks: () => ipcRenderer.invoke('system:disks'),
